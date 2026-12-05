@@ -1,0 +1,245 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace DynamicIsland;
+
+public partial class IslandWindow
+{
+    MediaInfo? media;
+    string lastTrack = "";
+    System.Windows.Media.ImageSource? lastCover;
+    bool musicDismissed, firstMedia = true, micShown;
+    readonly DispatcherTimer micTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    static SolidColorBrush MakeBrush(byte r, byte g, byte b)
+    {
+        var br = new SolidColorBrush(Color.FromRgb(r, g, b)); br.Freeze(); return br;
+    }
+    static readonly SolidColorBrush Red = MakeBrush(0xFF, 0x45, 0x3A);
+    static readonly SolidColorBrush Green = MakeBrush(0x30, 0xD1, 0x58);
+    static readonly SolidColorBrush Orange = MakeBrush(0xFF, 0x9F, 0x0A);
+
+    /// <summary>Подписка на все системные источники и их запуск.</summary>
+    public void Start()
+    {
+        var d = Dispatcher;
+        App.Media.Changed += m => d.InvokeAsync(() => OnMedia(m));
+        App.Audio.VolumeChanged += (v, mu) => d.InvokeAsync(() => OnVolume(v, mu));
+        App.Audio.MicMuteChanged += m => d.InvokeAsync(() => OnMicMute(m));
+        App.Bright.Changed += b => d.InvokeAsync(() => OnBrightness(b));
+        App.Battery.Event += e => OnBattery(e);
+        App.Devices.Changed += (n, c, g) => d.InvokeAsync(() => OnDevice(n, c, g));
+        App.Toasts.Received += t => d.InvokeAsync(() => OnToast(t));
+
+        App.Audio.Start();
+        App.Bright.Start();
+        App.Battery.Start();
+        App.Devices.Start();
+        App.Toasts.Start();
+        Task.Run(async () =>
+        {
+            try { await App.Media.StartAsync(); }
+            catch (Exception ex) { Log.Write("media start: " + ex.Message); }
+        });
+
+        micTimer.Tick += (_, _) => MicTick();
+        micTimer.Start();
+    }
+
+    // ───────── музыка ─────────
+
+    void OnMedia(MediaInfo m)
+    {
+        media = m;
+        bool wasFirst = firstMedia;
+        firstMedia = false;
+
+        if (!S.EnableMusic || !m.HasSession)
+        {
+            lastTrack = ""; musicDismissed = false;
+            RemoveCard("music");
+            return;
+        }
+
+        string track = m.Title + "|" + m.Artist;
+        bool changed = track != lastTrack;
+        if (changed) { lastTrack = track; musicDismissed = false; }
+        if (m.Cover != null && !ReferenceEquals(m.Cover, lastCover))
+        {
+            lastCover = m.Cover;
+            ApplyAccent(Palette.Dominant(m.Cover));
+        }
+        else if (m.Cover == null && changed) { lastCover = null; ApplyAccent(Palette.Default); }
+
+        if (musicDismissed) return;
+
+        Post(new Card
+        {
+            Key = "music", Kind = CardKind.Music,
+            Title = m.Title, Subtitle = m.Artist, AppName = m.Source, Image = m.Cover
+        });
+
+        // при смене трека островок ненадолго раскрывается
+        if (changed && m.IsPlaying && !wasFirst && Active?.Kind == CardKind.Music)
+        {
+            expanded = true;
+            Render();
+            StartCollapse(3.5);
+        }
+    }
+
+    void ApplyAccent(Color c)
+    {
+        var b = new SolidColorBrush(c); b.Freeze();
+        Application.Current.Resources["Accent"] = b;
+        GlowStop.Color = Color.FromArgb(0x66, c.R, c.G, c.B);
+        GlowStop2.Color = Color.FromArgb(0, c.R, c.G, c.B);
+    }
+
+    // ───────── система ─────────
+
+    void OnVolume(float v, bool muted)
+    {
+        if (!S.EnableVolume) return;
+        string g = muted ? "\uE74F" : v < 0.01f ? "\uE992" : v < 0.34f ? "\uE993" : v < 0.67f ? "\uE994" : "\uE995";
+        Post(new Card { Key = "volume", Kind = CardKind.Volume, Value = muted ? 0 : v, Glyph = g, Seconds = 2.2 });
+    }
+
+    void OnBrightness(int b)
+    {
+        if (!S.EnableBrightness) return;
+        Post(new Card { Key = "brightness", Kind = CardKind.Brightness, Value = b / 100.0, Glyph = "\uE706", Seconds = 2.2 });
+    }
+
+    void OnMicMute(bool muted)
+    {
+        if (!S.EnableMic) return;
+        Post(new Card
+        {
+            Key = "micmute", Kind = CardKind.Mic,
+            Title = muted ? "Микрофон выключен" : "Микрофон включён",
+            Subtitle = "Нажмите, чтобы переключить",
+            Glyph = muted ? "\uF781" : "\uE720",
+            Tint = muted ? Red : Green, Seconds = 3
+        });
+    }
+
+    void MicTick()
+    {
+        if (!S.EnableMic)
+        {
+            if (micShown) { micShown = false; Render(); }
+            return;
+        }
+        var (inUse, app) = AudioService.MicInUse();
+        if (inUse && !micShown)
+        {
+            micShown = true;
+            Post(new Card
+            {
+                Key = "micuse", Kind = CardKind.Mic, Title = "Микрофон используется",
+                Subtitle = app, Glyph = "\uE720", Tint = Orange, Seconds = 3.5
+            });
+        }
+        else if (!inUse && micShown)
+        {
+            micShown = false;
+            Render();
+        }
+    }
+
+    void OnBattery(BatteryEvent e)
+    {
+        if (!S.EnableBattery) return;
+        string title = e.Reason switch
+        {
+            "plugged" => "Зарядка подключена",
+            "unplugged" => "Работа от батареи",
+            "low" => "Низкий заряд батареи",
+            "full" => "Батарея заряжена",
+            _ => "Батарея"
+        };
+        bool low = e.Reason == "low";
+        Post(new Card
+        {
+            Key = "battery", Kind = CardKind.Battery, Title = title,
+            Subtitle = low ? "Подключите зарядное устройство" : "",
+            RightText = e.Percent + "%",
+            Glyph = e.Plugged ? "\uE83E" : low ? "\uE850" : "\uE83F",
+            Tint = low ? Red : (e.Plugged ? Green : null), Seconds = 4
+        });
+    }
+
+    void OnDevice(string name, bool connected, string glyph)
+    {
+        if (!S.EnableDevices) return;
+        Post(new Card
+        {
+            Key = "device:" + name, Kind = CardKind.Device, Title = name,
+            Subtitle = connected ? "Подключено" : "Отключено",
+            Glyph = glyph, Tint = connected ? Green : null, Seconds = 3.5
+        });
+    }
+
+    // ───────── уведомления ─────────
+
+    void OnToast(ToastInfo t)
+    {
+        if (!S.EnableNotifications) return;
+        System.Windows.Media.ImageSource? img = null;
+        if (t.ImagePath != null) img = LoadBitmap(t.ImagePath);
+        if (img == null && t.AppPath != null) img = LoadIcon(t.AppPath);
+
+        string letter = string.IsNullOrWhiteSpace(t.App) ? "!" : t.App.Trim()[..1].ToUpperInvariant();
+        Post(new Card
+        {
+            Key = "n:" + Guid.NewGuid(), Kind = CardKind.Notification,
+            Title = t.Title, Subtitle = t.Body, AppName = t.App,
+            Image = img, Glyph = letter, GlyphIsText = true,
+            AvatarColor = Palette.Avatar(t.App), Seconds = S.NotificationSeconds
+        });
+    }
+
+    static System.Windows.Media.ImageSource? LoadBitmap(string path)
+    {
+        try
+        {
+            var b = new BitmapImage();
+            b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 96;
+            b.UriSource = new Uri(path); b.EndInit(); b.Freeze();
+            return b;
+        }
+        catch { return null; }
+    }
+
+    static System.Windows.Media.ImageSource? LoadIcon(string exePath)
+    {
+        try
+        {
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+            if (icon == null) return null;
+            var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(
+                icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            src.Freeze();
+            return src;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Тест отображения (из трея и из настроек).</summary>
+    public void PostTest()
+    {
+        Post(new Card
+        {
+            Key = "n:test" + Guid.NewGuid(), Kind = CardKind.Notification,
+            Title = "Dynamic Island", Subtitle = "Уведомления работают. Нажмите на островок, чтобы закрыть.",
+            AppName = "Dynamic Island", Glyph = "D", GlyphIsText = true,
+            AvatarColor = Palette.Avatar("Dynamic Island"), Seconds = S.NotificationSeconds
+        });
+    }
+}

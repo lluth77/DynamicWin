@@ -1,0 +1,47 @@
+<Window x:Class="DynamicIsland.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dynamic Island — Настройки" Width="480" Height="700"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        TextOptions.TextRenderingMode="Grayscale"
+        FontFamily="{StaticResource UiFont}">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Fg" Color="White"/>
+        <SolidColorBrush x:Key="Track" Color="#33FFFFFF"/>
+    </Window.Resources>
+
+    <Border Margin="12" CornerRadius="20" Background="#1C1C1E" BorderBrush="#33FFFFFF" BorderThickness="1"
+            TextElement.Foreground="White">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5"/>
+        </Border.Effect>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="64"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Background="Transparent" MouseLeftButtonDown="Header_Down">
+                <StackPanel VerticalAlignment="Center" Margin="24,0,0,0">
+                    <TextBlock Text="Dynamic Island" FontSize="20" FontWeight="SemiBold"/>
+                    <TextBlock Text="Настройки применяются сразу" FontSize="12" Foreground="#8E8E93"/>
+                </StackPanel>
+                <Button Style="{StaticResource IconBtn}" Content="&#xE711;" Width="32" Height="32"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" Click="Close_Click"/>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
+                <StackPanel x:Name="Root" Margin="20,0,20,16"/>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,8,20,18">
+                <Button Style="{StaticResource PillBtn}" Content="Сбросить" Margin="0,0,10,0" Click="Reset_Click">
+                    <Button.Tag><SolidColorBrush Color="#3A3A3C"/></Button.Tag>
+                </Button>
+                <Button Style="{StaticResource PillBtn}" Content="Проверить уведомление" Click="Test_Click"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>
