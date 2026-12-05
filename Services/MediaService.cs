@@ -155,7 +155,7 @@ public sealed class MediaService
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.DecodePixelWidth = 256;
+            bmp.DecodePixelWidth = 128;
             bmp.StreamSource = ms;
             bmp.EndInit();
             bmp.Freeze();

@@ -13,6 +13,7 @@ public partial class App : Application
     public static BatteryService Battery = null!;
     public static DeviceService Devices = null!;
     public static NotificationService Toasts = null!;
+    public static DownloadService Downloads = null!;
     public static IslandWindow? Island;
 
     static SettingsWindow? settings;
@@ -39,6 +40,7 @@ public partial class App : Application
         Battery = new BatteryService();
         Devices = new DeviceService();
         Toasts = new NotificationService();
+        Downloads = new DownloadService();
 
         Island = new IslandWindow();
         Island.Show();
@@ -66,7 +68,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         try { tray?.Dispose(); } catch { }
-        try { Audio?.Dispose(); Bright?.Dispose(); Battery?.Dispose(); Devices?.Dispose(); Toasts?.Dispose(); } catch { }
+        try { Audio?.Dispose(); Bright?.Dispose(); Battery?.Dispose(); Devices?.Dispose(); Toasts?.Dispose(); Downloads?.Dispose(); } catch { }
         try { mutex?.ReleaseMutex(); } catch { }
         base.OnExit(e);
     }

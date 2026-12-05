@@ -31,11 +31,14 @@ public partial class IslandWindow : Window
     int renderVer;
     double speed = 1;
 
-    readonly DispatcherTimer lifeTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    readonly DispatcherTimer lifeTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     readonly DispatcherTimer collapseTimer = new() { Interval = TimeSpan.FromSeconds(1.8) };
     readonly DispatcherTimer topTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    readonly DispatcherTimer waveTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    readonly DispatcherTimer waveTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    readonly DispatcherTimer snowTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    readonly List<(Ellipse flake, double fall, double drift)> snowflakes = new();
+    readonly Random snowRandom = new();
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Rectangle[] barsC, barsF;
     readonly double[] lvl = { 0.18, 0.18, 0.18, 0.18 };
@@ -72,6 +75,7 @@ public partial class IslandWindow : Window
         topTimer.Tick += (_, _) => TopTick();
         progressTimer.Tick += (_, _) => ProgressTick();
         waveTimer.Tick += (_, _) => WaveTick();
+        snowTimer.Tick += (_, _) => SnowTick();
 
         SourceInitialized += (_, _) =>
         {
@@ -82,10 +86,11 @@ public partial class IslandWindow : Window
         Loaded += (_, _) =>
         {
             ApplySettings();
+            InitializeSnow();
             topTimer.Start();
         };
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => { lastScreen = ""; EnsureWindow(winW, winH); });
-        Closed += (_, _) => { lifeTimer.Stop(); topTimer.Stop(); waveTimer.Stop(); progressTimer.Stop(); micTimer.Stop(); };
+        Closed += (_, _) => { lifeTimer.Stop(); topTimer.Stop(); waveTimer.Stop(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); };
     }
 
     // ───────────────────────── настройки / окно ─────────────────────────
@@ -95,6 +100,7 @@ public partial class IslandWindow : Window
         Theme.Apply(S);
         Island.Margin = new Thickness(0, S.OffsetY, 0, 0);
         if (!S.EnableMusic) RemoveCard("music");
+        UpdateSnow();
         lastScreen = "";
         Render();
     }
@@ -357,12 +363,13 @@ public partial class IslandWindow : Window
 
     double ConfigureHover(Card? c, VK vk)
     {
-        bool show = hovered && c != null && vk != VK.Idle;
+        bool show = hovered;
         bool full = vk == VK.MusicF;
         bool mediaBtns = c?.Kind == CardKind.Music && !full;
         bool pager = cards.Count > 1;
         BtnPrevT.Visibility = V(mediaBtns); BtnPlayT.Visibility = V(mediaBtns); BtnNextT.Visibility = V(mediaBtns);
         BtnPgPrev.Visibility = V(pager); PgLabel.Visibility = V(pager); BtnPgNext.Visibility = V(pager);
+        BtnSettings.Visibility = V(show);
         BtnClose.Visibility = V(c != null);
         PgLabel.Text = $"{active + 1}/{cards.Count}";
         HoverBar.VerticalAlignment = full ? VerticalAlignment.Top : VerticalAlignment.Center;
@@ -370,8 +377,9 @@ public partial class IslandWindow : Window
         HoverBar.IsHitTestVisible = show;
         HoverBar.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1 : 0, Ms(show ? 200 : 120))
         { BeginTime = show ? Ms(140) : TimeSpan.Zero });
-        if (!show || full) return 0;
-        int n = (mediaBtns ? 3 : 0) + (pager ? 3 : 0) + 1;
+        if (!show) return 0;
+        if (full) return 30;
+        int n = (mediaBtns ? 3 : 0) + (pager ? 3 : 0) + 2;
         return n * 26 + 14;
     }
 
@@ -554,6 +562,57 @@ public partial class IslandWindow : Window
         collapseTimer.Start();
     }
 
+    void Settings_Click(object sender, RoutedEventArgs e) => App.ShowSettings();
+
+    void InitializeSnow()
+    {
+        SnowCanvas.Children.Clear();
+        snowflakes.Clear();
+        for (int i = 0; i < 12; i++)
+        {
+            double size = 1.4 + snowRandom.NextDouble() * 2.8;
+            var dot = new Ellipse
+            {
+                Width = size, Height = size,
+                Fill = Brushes.White,
+                Opacity = 0.35 + snowRandom.NextDouble() * 0.55,
+                IsHitTestVisible = false
+            };
+            snowflakes.Add((dot, 0.7 + snowRandom.NextDouble() * 1.8,
+                (snowRandom.NextDouble() - 0.5) * 0.7));
+            SnowCanvas.Children.Add(dot);
+            Canvas.SetLeft(dot, snowRandom.NextDouble() * 500);
+            Canvas.SetTop(dot, snowRandom.NextDouble() * 150);
+        }
+        UpdateSnow();
+    }
+
+    void UpdateSnow()
+    {
+        SnowCanvas.Visibility = S.EnableSnow ? Visibility.Visible : Visibility.Collapsed;
+        if (S.EnableSnow)
+        {
+            if (!snowTimer.IsEnabled) snowTimer.Start();
+        }
+        else snowTimer.Stop();
+    }
+
+    void SnowTick()
+    {
+        double height = Math.Max(120, SnowCanvas.ActualHeight);
+        double width = Math.Max(300, SnowCanvas.ActualWidth);
+        foreach (var item in snowflakes)
+        {
+            double x = Canvas.GetLeft(item.flake) + item.drift;
+            double y = Canvas.GetTop(item.flake) + item.fall;
+            if (y > height + 4) { y = -5; x = snowRandom.NextDouble() * width; }
+            if (x < -4) x = width + 2;
+            if (x > width + 4) x = -2;
+            Canvas.SetLeft(item.flake, x);
+            Canvas.SetTop(item.flake, y);
+        }
+    }
+
     void Island_MouseEnter(object sender, MouseEventArgs e) { hovered = true; collapseTimer.Stop(); Render(); }
 
     void Island_MouseLeave(object sender, MouseEventArgs e)
@@ -566,7 +625,7 @@ public partial class IslandWindow : Window
     void Island_Click(object sender, MouseButtonEventArgs e)
     {
         var c = Active;
-        if (c == null) return;
+        if (c == null) { App.ShowSettings(); return; }
         switch (c.Kind)
         {
             case CardKind.Music: expanded = !expanded; Render(); break;

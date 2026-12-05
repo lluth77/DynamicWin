@@ -44,7 +44,7 @@ public sealed class NotificationService : IDisposable
                 lastStamp = Stamp();
             }
             catch (Exception ex) { Log.Write("toast init: " + ex.Message); }
-            timer = new Timer(_ => Poll(), null, 1500, 1000);
+            timer = new Timer(_ => Poll(), null, 2500, 3000);
         });
     }
 

@@ -157,10 +157,12 @@
                     <Button x:Name="BtnPgPrev" Style="{StaticResource IconBtn}" Content="&#xE76B;" Click="PgPrev_Click"/>
                     <TextBlock x:Name="PgLabel" Width="26" TextAlignment="Center" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource FgDim}"/>
                     <Button x:Name="BtnPgNext" Style="{StaticResource IconBtn}" Content="&#xE76C;" Click="PgNext_Click"/>
+                    <Button x:Name="BtnSettings" Style="{StaticResource IconBtn}" Content="&#xE713;" ToolTip="Настройки" Click="Settings_Click"/>
                     <Button x:Name="BtnClose" Style="{StaticResource IconBtn}" Content="&#xE711;" Click="Close_Click"/>
                 </StackPanel>
 
             </Grid>
         </Border>
+        <Canvas x:Name="SnowCanvas" IsHitTestVisible="False" Panel.ZIndex="20"/>
     </Grid>
 </Window>

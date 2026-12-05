@@ -3,7 +3,7 @@ using System.Windows.Media;
 
 namespace DynamicIsland;
 
-public enum CardKind { Music, Notification, Volume, Brightness, Mic, Battery, Device }
+public enum CardKind { Music, Notification, Volume, Brightness, Mic, Battery, Device, Download }
 
 /// <summary>Одна «карточка» события в островке. Их может быть несколько одновременно.</summary>
 public sealed class Card

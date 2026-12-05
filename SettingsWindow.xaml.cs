@@ -58,8 +58,10 @@ public partial class SettingsWindow : Window
         Toggle("Громкость", "Индикатор и ползунок", S.EnableVolume, v => S.EnableVolume = v);
         Toggle("Яркость", "Для встроенного экрана", S.EnableBrightness, v => S.EnableBrightness = v);
         Toggle("Микрофон", "Выкл/вкл и «используется»", S.EnableMic, v => S.EnableMic = v);
+        Toggle("Скачивания", "Показывать загрузки браузеров в папке «Загрузки»", S.EnableDownloads, v => S.EnableDownloads = v);
 
         Section("Внешний вид");
+        Toggle("Снег", "Анимированные снежинки поверх островка", S.EnableSnow, v => S.EnableSnow = v);
         Segment("Тема", new[] { "Тёмная", "Светлая" }, S.LightTheme ? 1 : 0, i => S.LightTheme = i == 1);
         Segment("Стиль уведомлений", new[] { "Баннер", "Компактный", "Минимальный" },
             S.NotificationStyle switch { "Compact" => 1, "Minimal" => 2, _ => 0 },

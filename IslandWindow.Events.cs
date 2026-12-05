@@ -14,7 +14,7 @@ public partial class IslandWindow
     string lastTrack = "";
     System.Windows.Media.ImageSource? lastCover;
     bool musicDismissed, firstMedia = true, micShown;
-    readonly DispatcherTimer micTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    readonly DispatcherTimer micTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     static SolidColorBrush MakeBrush(byte r, byte g, byte b)
     {
@@ -35,12 +35,14 @@ public partial class IslandWindow
         App.Battery.Event += e => OnBattery(e);
         App.Devices.Changed += (n, c, g) => d.InvokeAsync(() => OnDevice(n, c, g));
         App.Toasts.Received += t => d.InvokeAsync(() => OnToast(t));
+        App.Downloads.Changed += info => d.InvokeAsync(() => OnDownload(info));
 
         App.Audio.Start();
         App.Bright.Start();
         App.Battery.Start();
         App.Devices.Start();
         App.Toasts.Start();
+        App.Downloads.Start();
         Task.Run(async () =>
         {
             try { await App.Media.StartAsync(); }
@@ -49,6 +51,33 @@ public partial class IslandWindow
 
         micTimer.Tick += (_, _) => MicTick();
         micTimer.Start();
+    }
+
+
+    void OnDownload(DownloadInfo? info)
+    {
+        if (!S.EnableDownloads || info == null)
+        {
+            RemoveCard("download");
+            return;
+        }
+
+        System.Windows.Media.ImageSource? img = null;
+        if (!string.IsNullOrWhiteSpace(info.AppPath)) img = LoadIcon(info.AppPath);
+        Post(new Card
+        {
+            Key = "download",
+            Kind = CardKind.Download,
+            Title = info.App,
+            Subtitle = info.FileName,
+            AppName = info.App,
+            RightText = info.Bytes >= 1024 * 1024 ? $"{info.Bytes / 1024d / 1024d:0.0} МБ" : $"{Math.Max(1, info.Bytes / 1024)} КБ",
+            Image = img,
+            Glyph = "↓",
+            GlyphIsText = true,
+            AvatarColor = Palette.Avatar(info.App),
+            Seconds = 0
+        });
     }
 
     // ───────── музыка ─────────

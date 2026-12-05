@@ -14,6 +14,8 @@ public sealed class AppSettings
     public bool EnableVolume { get; set; } = true;
     public bool EnableBrightness { get; set; } = true;
     public bool EnableMic { get; set; } = true;
+    public bool EnableSnow { get; set; } = false;
+    public bool EnableDownloads { get; set; } = true;
 
     // Положение и размер
     public int MonitorIndex { get; set; } = -1;          // -1 = основной
