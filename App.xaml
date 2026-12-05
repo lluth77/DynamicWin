@@ -221,7 +221,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="B" CornerRadius="11" Padding="16,9" Background="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}">
+                        <Border x:Name="B" CornerRadius="11" Padding="16,9" Background="{TemplateBinding Tag}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>

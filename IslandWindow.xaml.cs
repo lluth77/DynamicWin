@@ -115,20 +115,32 @@ public partial class IslandWindow : Window
     /// <summary>Настройки раскрываются прямо из островка (без отдельного окна).</summary>
     public void OpenSettings()
     {
-        if (UserHidden) { UserHidden = false; UpdateVisibility(); }
-        if (settingsOpen) return;
-        settingsPanel ??= new SettingsPanel(SettingsRoot, ApplySettings);
-        settingsPanel.Build();
-        SettingsScroll.ScrollToTop();
-        settingsOpen = true;
-        expanded = false;
-        collapseTimer.Stop();
-        Render();
+        try
+        {
+            Log.Write("OpenSettings: visible=" + IsVisible + " userHidden=" + UserHidden + " fullscreenHidden=" + fullscreenHidden);
+            if (UserHidden) { UserHidden = false; UpdateVisibility(); }
+            if (settingsOpen) return;
+            settingsPanel ??= new SettingsPanel(SettingsRoot, ApplySettings);
+            settingsPanel.Build();
+            SettingsScroll.ScrollToTop();
+            settingsOpen = true;
+            expanded = false;
+            collapseTimer.Stop();
+            Render();
+            Log.Write("OpenSettings: done, island " + Island.ActualWidth.ToString("0") + "x" + Island.ActualHeight.ToString("0"));
+        }
+        catch (Exception ex)
+        {
+            settingsOpen = false;
+            Log.Write("OpenSettings FAILED: " + ex);
+            Render();
+        }
     }
 
     public void CloseSettings()
     {
         if (!settingsOpen) return;
+        Log.Write("CloseSettings");
         settingsOpen = false;
         settingsPanel?.Flush();
         collapseTimer.Stop();
@@ -149,6 +161,7 @@ public partial class IslandWindow : Window
     void UpdateVisibility()
     {
         bool vis = !(UserHidden || fullscreenHidden);
+        Log.Write("UpdateVisibility: visible=" + vis + " userHidden=" + UserHidden + " fullscreenHidden=" + fullscreenHidden);
         if (vis && !IsVisible) { Visibility = Visibility.Visible; EnsureWindow(winW, winH); }
         else if (!vis && IsVisible) Visibility = Visibility.Hidden;
         UpdateTimers();
@@ -162,7 +175,7 @@ public partial class IslandWindow : Window
         {
             try { if (Native.SHQueryUserNotificationState(out int st) == 0) fs = st == 2 || st == 3 || st == 4; } catch { }
         }
-        if (fs != fullscreenHidden) { fullscreenHidden = fs; UpdateVisibility(); }
+        if (fs != fullscreenHidden) { Log.Write("fullscreen detection changed: " + fs); fullscreenHidden = fs; UpdateVisibility(); }
         if (IsVisible)
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
@@ -307,6 +320,12 @@ public partial class IslandWindow : Window
     }
 
     void Render()
+    {
+        try { RenderCore(); }
+        catch (Exception ex) { Log.Write("Render (settings=" + settingsOpen + "): " + ex); }
+    }
+
+    void RenderCore()
     {
         speed = Math.Clamp(S.AnimationSpeed, 0.4, 3.0);
         var c = Active;
