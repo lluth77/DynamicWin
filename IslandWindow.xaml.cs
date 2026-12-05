@@ -17,13 +17,16 @@ namespace DynamicIsland;
 
 public partial class IslandWindow : Window
 {
-    enum VK { Idle, MusicC, MusicF, Hud, Info }
+    enum VK { Idle, MusicC, MusicF, Hud, Info, Settings }
 
     static AppSettings S => AppSettings.Current;
 
     readonly List<Card> cards = new();
     int active = -1;
     bool expanded, hovered, fullscreenHidden;
+    bool settingsOpen;
+    SettingsPanel? settingsPanel;
+    const double SettingsW = 440;
     FrameworkElement? curView;
     string lastShownKey = "";
     IntPtr hwnd;
@@ -70,7 +73,9 @@ public partial class IslandWindow : Window
         collapseTimer.Tick += (_, _) =>
         {
             collapseTimer.Stop();
-            if (!hovered && expanded) { expanded = false; Render(); }
+            if (hovered) return;
+            if (settingsOpen) CloseSettings();
+            else if (expanded) { expanded = false; Render(); }
         };
         topTimer.Tick += (_, _) => TopTick();
         progressTimer.Tick += (_, _) => ProgressTick();
@@ -90,7 +95,7 @@ public partial class IslandWindow : Window
             topTimer.Start();
         };
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => { lastScreen = ""; EnsureWindow(winW, winH); });
-        Closed += (_, _) => { lifeTimer.Stop(); topTimer.Stop(); waveTimer.Stop(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); };
+        Closed += (_, _) => { settingsPanel?.Flush(); lifeTimer.Stop(); topTimer.Stop(); waveTimer.Stop(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); };
     }
 
     // ───────────────────────── настройки / окно ─────────────────────────
@@ -106,6 +111,40 @@ public partial class IslandWindow : Window
     }
 
     public void ToggleUserHidden() { UserHidden = !UserHidden; UpdateVisibility(); }
+
+    /// <summary>Настройки раскрываются прямо из островка (без отдельного окна).</summary>
+    public void OpenSettings()
+    {
+        if (UserHidden) { UserHidden = false; UpdateVisibility(); }
+        if (settingsOpen) return;
+        settingsPanel ??= new SettingsPanel(SettingsRoot, ApplySettings);
+        settingsPanel.Build();
+        SettingsScroll.ScrollToTop();
+        settingsOpen = true;
+        expanded = false;
+        collapseTimer.Stop();
+        Render();
+    }
+
+    public void CloseSettings()
+    {
+        if (!settingsOpen) return;
+        settingsOpen = false;
+        settingsPanel?.Flush();
+        collapseTimer.Stop();
+        Render();
+    }
+
+    /// <summary>Максимальная высота панели настроек с учётом высоты текущего монитора.</summary>
+    double MaxPanelHeight()
+    {
+        var screens = WF.Screen.AllScreens;
+        var scr = (S.MonitorIndex >= 0 && S.MonitorIndex < screens.Length) ? screens[S.MonitorIndex]
+                  : (WF.Screen.PrimaryScreen ?? screens[0]);
+        double scale = hwnd != IntPtr.Zero ? Native.GetDpiForWindow(hwnd) / 96.0 : 1.0;
+        if (scale <= 0) scale = 1;
+        return scr.Bounds.Height / scale - S.OffsetY - 64;
+    }
 
     void UpdateVisibility()
     {
@@ -228,13 +267,19 @@ public partial class IslandWindow : Window
 
     FrameworkElement ViewOf(VK k) => k switch
     {
-        VK.MusicC => VMusicC, VK.MusicF => VMusicF, VK.Hud => VHud, VK.Info => VInfo, _ => VIdle
+        VK.MusicC => VMusicC, VK.MusicF => VMusicF, VK.Hud => VHud, VK.Info => VInfo, VK.Settings => VSettings, _ => VIdle
     };
 
     void Layout(Card? c, out VK vk, out double w, out double h)
     {
         double cw = S.CompactWidth, ch = S.CompactHeight;
         vk = VK.Idle; w = cw; h = ch;
+        if (settingsOpen)
+        {
+            vk = VK.Settings; w = SettingsW;
+            h = Math.Clamp(MaxPanelHeight(), 260, 540);
+            return;
+        }
         if (c == null) return;
         switch (c.Kind)
         {
@@ -288,7 +333,7 @@ public partial class IslandWindow : Window
         ViewsHost.BeginAnimation(MarginProperty, new ThicknessAnimation(new Thickness(0, 0, pad, 0), Ms(380))
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
 
-        bool hide = c == null && S.HideWhenIdle && !hovered;
+        bool hide = c == null && !settingsOpen && S.HideWhenIdle && !hovered;
         Island.IsHitTestVisible = !hide;
         Island.BeginAnimation(OpacityProperty, new DoubleAnimation(hide ? 0 : 1, Ms(260)));
 
@@ -363,7 +408,7 @@ public partial class IslandWindow : Window
 
     double ConfigureHover(Card? c, VK vk)
     {
-        bool show = hovered;
+        bool show = hovered && vk != VK.Settings;
         bool full = vk == VK.MusicF;
         bool mediaBtns = c?.Kind == CardKind.Music && !full;
         bool pager = cards.Count > 1;
@@ -523,7 +568,7 @@ public partial class IslandWindow : Window
 
     void UpdateTimers()
     {
-        bool music = Active?.Kind == CardKind.Music && IsVisible;
+        bool music = Active?.Kind == CardKind.Music && IsVisible && !settingsOpen;
         bool play = music && media?.IsPlaying == true;
         if (play) { if (!waveTimer.IsEnabled) waveTimer.Start(); }
         else
@@ -562,7 +607,8 @@ public partial class IslandWindow : Window
         collapseTimer.Start();
     }
 
-    void Settings_Click(object sender, RoutedEventArgs e) => App.ShowSettings();
+    void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
+    void CloseSettings_Click(object sender, RoutedEventArgs e) => CloseSettings();
 
     void InitializeSnow()
     {
@@ -618,14 +664,16 @@ public partial class IslandWindow : Window
     void Island_MouseLeave(object sender, MouseEventArgs e)
     {
         hovered = false;
-        if (expanded && S.AutoCollapse) StartCollapse(1.8);
+        if (settingsOpen) StartCollapse(10);
+        else if (expanded && S.AutoCollapse) StartCollapse(1.8);
         Render();
     }
 
     void Island_Click(object sender, MouseButtonEventArgs e)
     {
+        if (settingsOpen) return;
         var c = Active;
-        if (c == null) { App.ShowSettings(); return; }
+        if (c == null) { OpenSettings(); return; }
         switch (c.Kind)
         {
             case CardKind.Music: expanded = !expanded; Render(); break;
@@ -636,6 +684,7 @@ public partial class IslandWindow : Window
 
     void Island_MouseWheel(object sender, MouseWheelEventArgs e)
     {
+        if (settingsOpen) return;   // колесо прокручивает список настроек
         var c = Active;
         if (c == null) return;
         if (c.Kind == CardKind.Brightness)

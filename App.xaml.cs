@@ -16,7 +16,6 @@ public partial class App : Application
     public static DownloadService Downloads = null!;
     public static IslandWindow? Island;
 
-    static SettingsWindow? settings;
     Mutex? mutex;
     Tray? tray;
 
@@ -49,14 +48,8 @@ public partial class App : Application
         tray = new Tray(ShowSettings, () => Island?.ToggleUserHidden(), () => Island?.PostTest(), ExitApp);
     }
 
-    public static void ShowSettings()
-    {
-        if (settings != null) { settings.Activate(); return; }
-        settings = new SettingsWindow();
-        settings.Closed += (_, _) => settings = null;
-        settings.Show();
-        settings.Activate();
-    }
+    /// <summary>Настройки открываются внутри островка (трей, двойной клик, шестерёнка).</summary>
+    public static void ShowSettings() => Island?.OpenSettings();
 
     void ExitApp()
     {
