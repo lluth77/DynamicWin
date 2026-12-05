@@ -26,7 +26,7 @@ public partial class IslandWindow : Window
     bool expanded, hovered, fullscreenHidden;
     bool settingsOpen;
     SettingsPanel? settingsPanel;
-    const double SettingsW = 440;
+    const double SettingsW = 580;
     FrameworkElement? curView;
     string lastShownKey = "";
     IntPtr hwnd;
@@ -120,7 +120,7 @@ public partial class IslandWindow : Window
             Log.Write("OpenSettings: visible=" + IsVisible + " userHidden=" + UserHidden + " fullscreenHidden=" + fullscreenHidden);
             if (UserHidden) { UserHidden = false; UpdateVisibility(); }
             if (settingsOpen) return;
-            settingsPanel ??= new SettingsPanel(SettingsRoot, ApplySettings);
+            settingsPanel ??= new SettingsPanel(SettingsRoot, SettingsTabs, ApplySettings);
             settingsPanel.Build();
             SettingsScroll.ScrollToTop();
             settingsOpen = true;
@@ -173,11 +173,38 @@ public partial class IslandWindow : Window
         bool fs = false;
         if (S.HideInFullscreen)
         {
-            try { if (Native.SHQueryUserNotificationState(out int st) == 0) fs = st == 2 || st == 3 || st == 4; } catch { }
+            try { fs = IsFullscreenAppActive(); } catch { }
         }
-        if (fs != fullscreenHidden) { Log.Write("fullscreen detection changed: " + fs); fullscreenHidden = fs; UpdateVisibility(); }
+        if (fs != fullscreenHidden) { Log.Write("fullscreen detection changed: " + fs + " (" + fsInfo + ")"); fullscreenHidden = fs; UpdateVisibility(); }
         if (IsVisible)
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
+    string fsInfo = "";
+
+    /// <summary>
+    /// Настоящий полноэкранный режим: эксклюзивный D3D / презентация, либо окно без рамки ровно на весь монитор.
+    /// Обычные развёрнутые окна и «безрамочные» плееры (Яндекс Музыка, Spotify и т. п.) сюда не попадают.
+    /// </summary>
+    bool IsFullscreenAppActive()
+    {
+        fsInfo = "";
+        if (Native.SHQueryUserNotificationState(out int st) == 0 && (st == 3 || st == 4)) { fsInfo = "state " + st; return true; }
+
+        var fg = Native.GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == hwnd) return false;
+
+        var cls = new System.Text.StringBuilder(64);
+        Native.GetClassName(fg, cls, cls.Capacity);
+        string c = cls.ToString();
+        if (c is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+
+        if ((Native.GetWindowLong(fg, Native.GWL_STYLE) & Native.WS_CAPTION) == Native.WS_CAPTION) return false;
+        if (!Native.GetWindowRect(fg, out var r)) return false;
+        var b = WF.Screen.FromHandle(fg).Bounds;
+        bool covers = r.Left <= b.Left && r.Top <= b.Top && r.Right >= b.Right && r.Bottom >= b.Bottom;
+        if (covers) fsInfo = "window " + c;
+        return covers;
     }
 
     double winW = 170, winH = 34;
@@ -290,7 +317,7 @@ public partial class IslandWindow : Window
         if (settingsOpen)
         {
             vk = VK.Settings; w = SettingsW;
-            h = Math.Clamp(MaxPanelHeight(), 260, 540);
+            h = Math.Clamp(MaxPanelHeight(), 260, 450);
             return;
         }
         if (c == null) return;

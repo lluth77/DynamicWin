@@ -1,30 +1,49 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using WF = System.Windows.Forms;
 
 namespace DynamicIsland;
 
 /// <summary>
-/// Содержимое настроек. Строится прямо внутри раскрытого островка (отдельного окна больше нет),
-/// все изменения применяются сразу и сохраняются в settings.json с задержкой 0,5 с.
+/// Настройки внутри раскрытого островка: сверху вкладки-иконки (выбранная — «таблетка» с названием),
+/// ниже страница с плитками и карточками. Всё применяется сразу, сохранение в settings.json — с задержкой 0,5 с.
 /// </summary>
 public sealed class SettingsPanel
 {
     static AppSettings S => AppSettings.Current;
 
+    static readonly (string Icon, string Title)[] Pages =
+    {
+        ("\uE71D", "Функции"),
+        ("\uE790", "Вид"),
+        ("\uE707", "Положение"),
+        ("\uE713", "Поведение"),
+        ("\uE712", "Ещё"),
+    };
+
+    static readonly Brush Accent = Hex("#8E9BFF");
+    static readonly Brush TileOff = Hex("#3A3A3C");
+
     readonly StackPanel root;
+    readonly StackPanel tabs;
     readonly Action applied;
     readonly DispatcherTimer saveTimer;
+    readonly FontFamily icons;
     StackPanel? card;
     int groupId;
+    int page;
 
-    public SettingsPanel(StackPanel root, Action applied)
+    public SettingsPanel(StackPanel root, StackPanel tabs, Action applied)
     {
         this.root = root;
+        this.tabs = tabs;
         this.applied = applied;
+        icons = (FontFamily)Application.Current.FindResource("IconFont");
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); S.Save(); };
     }
@@ -46,37 +65,122 @@ public sealed class SettingsPanel
     static Style Res(string key) => (Style)Application.Current.FindResource(key);
     static Brush Hex(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
 
-    // ───── построение интерфейса ─────
+    // ───── вкладки ─────
 
     public void Build()
+    {
+        BuildTabs();
+        BuildPage(false);
+    }
+
+    void BuildTabs()
+    {
+        tabs.Children.Clear();
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            int idx = i;
+            bool sel = i == page;
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var ic = new TextBlock
+            {
+                Text = Pages[i].Icon, FontFamily = icons, FontSize = 14,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            row.Children.Add(ic);
+            if (sel)
+            {
+                row.Children.Add(new TextBlock
+                {
+                    Text = Pages[i].Title, FontSize = 13, FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+
+            var b = new Border
+            {
+                CornerRadius = new CornerRadius(15), Height = 30, MinWidth = 36,
+                Padding = new Thickness(sel ? 12 : 10, 0, sel ? 14 : 10, 0),
+                Margin = new Thickness(0, 0, 4, 0), Cursor = System.Windows.Input.Cursors.Hand,
+                Child = row, Background = Brushes.Transparent, ToolTip = Pages[i].Title
+            };
+            if (sel) b.SetResourceReference(Border.BackgroundProperty, "Track");
+            else ic.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+
+            b.MouseEnter += (_, _) => { if (idx != page) b.Opacity = 0.7; };
+            b.MouseLeave += (_, _) => b.Opacity = 1;
+            b.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                if (idx == page) return;
+                page = idx;
+                BuildTabs();
+                BuildPage(true);
+            };
+            tabs.Children.Add(b);
+        }
+    }
+
+    void BuildPage(bool animate)
     {
         root.Children.Clear();
         card = null;
         groupId = 0;
 
-        Section("Функции");
-        Toggle("Музыка", "Трек, обложка, управление", S.EnableMusic, v => S.EnableMusic = v);
-        Toggle("Уведомления", "Системные уведомления Windows", S.EnableNotifications, v => S.EnableNotifications = v);
-        Toggle("Батарея", "Зарядка, низкий заряд", S.EnableBattery, v => S.EnableBattery = v);
-        Toggle("Устройства", "Bluetooth, USB, флешки, камеры", S.EnableDevices, v => S.EnableDevices = v);
-        Toggle("Громкость", "Индикатор и ползунок", S.EnableVolume, v => S.EnableVolume = v);
-        Toggle("Яркость", "Для встроенного экрана", S.EnableBrightness, v => S.EnableBrightness = v);
-        Toggle("Микрофон", "Выкл/вкл и «используется»", S.EnableMic, v => S.EnableMic = v);
-        Toggle("Скачивания", "Загрузки браузеров в папке «Загрузки»", S.EnableDownloads, v => S.EnableDownloads = v);
+        switch (page)
+        {
+            case 0: PageFeatures(); break;
+            case 1: PageLook(); break;
+            case 2: PagePosition(); break;
+            case 3: PageBehavior(); break;
+            default: PageMore(); break;
+        }
 
-        Section("Внешний вид");
-        Toggle("Снег", "Анимированные снежинки поверх островка", S.EnableSnow, v => S.EnableSnow = v);
+        if (animate)
+        {
+            root.Opacity = 0;
+            root.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        }
+    }
+
+    // ───── страницы ─────
+
+    void PageFeatures()
+    {
+        Label("Что показывать в островке");
+        var grid = new UniformGrid { Columns = 4 };
+        Tile(grid, "\uE8D6", "Музыка", S.EnableMusic, v => S.EnableMusic = v);
+        Tile(grid, "\uE7E7", "Уведомления", S.EnableNotifications, v => S.EnableNotifications = v);
+        Tile(grid, "\uE83F", "Батарея", S.EnableBattery, v => S.EnableBattery = v);
+        Tile(grid, "\uE772", "Устройства", S.EnableDevices, v => S.EnableDevices = v);
+        Tile(grid, "\uE767", "Громкость", S.EnableVolume, v => S.EnableVolume = v);
+        Tile(grid, "\uE706", "Яркость", S.EnableBrightness, v => S.EnableBrightness = v);
+        Tile(grid, "\uE720", "Микрофон", S.EnableMic, v => S.EnableMic = v);
+        Tile(grid, "\uE896", "Скачивания", S.EnableDownloads, v => S.EnableDownloads = v);
+        root.Children.Add(grid);
+    }
+
+    void PageLook()
+    {
+        Section("Оформление");
         Segment("Тема", new[] { "Тёмная", "Светлая" }, S.LightTheme ? 1 : 0, i => S.LightTheme = i == 1);
         Segment("Стиль уведомлений", new[] { "Баннер", "Компактный", "Минимальный" },
             S.NotificationStyle switch { "Compact" => 1, "Minimal" => 2, _ => 0 },
             i => S.NotificationStyle = i switch { 1 => "Compact", 2 => "Minimal", _ => "Banner" });
+        Toggle("Снег", "Снежинки поверх островка", S.EnableSnow, v => S.EnableSnow = v);
         SliderRow("Прозрачность", 40, 100, S.BackgroundOpacity * 100, v => (int)v + "%", v => S.BackgroundOpacity = v / 100, 1);
         SliderRow("Скорость анимаций", 0.5, 2.5, S.AnimationSpeed, v => v.ToString("0.0") + "×", v => S.AnimationSpeed = v, 0.1);
+
+        Section("Размеры");
         SliderRow("Ширина островка", 110, 300, S.CompactWidth, v => (int)v + " px", v => S.CompactWidth = v, 2);
         SliderRow("Высота островка", 26, 56, S.CompactHeight, v => (int)v + " px", v => S.CompactHeight = v, 1);
         SliderRow("Ширина в раскрытом виде", 340, 560, S.ExpandedWidth, v => (int)v + " px", v => S.ExpandedWidth = v, 5);
+    }
 
-        Section("Положение");
+    void PagePosition()
+    {
+        Section("Монитор");
         var screens = WF.Screen.AllScreens;
         var labels = new string[screens.Length];
         int sel = 0;
@@ -85,49 +189,52 @@ public sealed class SettingsPanel
             labels[i] = "Монитор " + (i + 1) + (screens[i].Primary ? " (основной)" : "");
             if (S.MonitorIndex == i || (S.MonitorIndex < 0 && screens[i].Primary)) sel = i;
         }
-        Segment("Монитор", labels, sel, i => S.MonitorIndex = screens[i].Primary ? -1 : i);
+        Segment("Где показывать остров", labels, sel, i => S.MonitorIndex = screens[i].Primary ? -1 : i);
+
+        Section("Смещение");
         SliderRow("Отступ сверху", 0, 80, S.OffsetY, v => (int)v + " px", v => S.OffsetY = v, 1);
         SliderRow("Сдвиг по горизонтали", -600, 600, S.OffsetX, v => (int)v + " px", v => S.OffsetX = v, 5);
-
-        Section("Поведение");
-        Toggle("Запускать вместе с Windows", null, StartupService.IsEnabled(), v => { S.RunAtStartup = v; StartupService.Set(v); });
-        Toggle("Сворачивать раскрытый плеер", "Автоматически, когда курсор ушёл", S.AutoCollapse, v => S.AutoCollapse = v);
-        Toggle("Прятать в полноэкранных играх и видео", null, S.HideInFullscreen, v => S.HideInFullscreen = v);
-        Toggle("Прятать, когда нет событий", "Иначе чёрная капсула всегда на месте", S.HideWhenIdle, v => S.HideWhenIdle = v);
-        SliderRow("Время показа уведомления", 2, 15, S.NotificationSeconds, v => (int)v + " с", v => S.NotificationSeconds = (int)v, 1);
-
-        Actions();
     }
 
-    void Actions()
+    void PageBehavior()
     {
-        var row = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 20, 0, 6)
-        };
+        Section("Запуск и поведение");
+        Toggle("Запускать вместе с Windows", null, StartupService.IsEnabled(), v => { S.RunAtStartup = v; StartupService.Set(v); });
+        Toggle("Сворачивать раскрытый плеер", "Когда курсор ушёл с островка", S.AutoCollapse, v => S.AutoCollapse = v);
+        Toggle("Прятать в полноэкранных играх и видео", null, S.HideInFullscreen, v => S.HideInFullscreen = v);
+        Toggle("Прятать, когда нет событий", "Иначе капсула всегда на месте", S.HideWhenIdle, v => S.HideWhenIdle = v);
 
-        var reset = new Button { Style = Res("PillBtn"), Content = "Сбросить", Tag = Hex("#3A3A3C"), Margin = new Thickness(0, 0, 10, 0) };
-        reset.Click += (_, _) =>
+        Section("Уведомления");
+        SliderRow("Время показа", 2, 15, S.NotificationSeconds, v => (int)v + " с", v => S.NotificationSeconds = (int)v, 1);
+    }
+
+    void PageMore()
+    {
+        Label("Действия");
+        var grid = new UniformGrid { Columns = 3 };
+        ActionTile(grid, "\uE7E7", "Проверить уведомление", () =>
+        {
+            App.Island?.CloseSettings();   // панель закрываем, иначе уведомление не будет видно
+            App.Island?.PostTest();
+        });
+        ActionTile(grid, "\uE72C", "Сбросить настройки", () =>
         {
             bool startup = StartupService.IsEnabled();
             AppSettings.Current = new AppSettings { RunAtStartup = startup };
             Changed();
             Build();
-        };
+        });
+        ActionTile(grid, "\uE7E8", "Выйти из приложения", () => ((App)Application.Current).ExitApp());
+        root.Children.Add(grid);
+    }
 
-        var test = new Button { Style = Res("PillBtn"), Content = "Проверить уведомление" };
-        test.Click += (_, _) =>
-        {
-            // панель закрываем, иначе уведомление не будет видно
-            App.Island?.CloseSettings();
-            App.Island?.PostTest();
-        };
+    // ───── элементы ─────
 
-        row.Children.Add(reset);
-        row.Children.Add(test);
-        root.Children.Add(row);
+    void Label(string text)
+    {
+        var t = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(6, 4, 0, 8) };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+        root.Children.Add(t);
     }
 
     void Section(string title)
@@ -135,19 +242,86 @@ public sealed class SettingsPanel
         var t = new TextBlock
         {
             Text = title.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(8, 16, 0, 7)
+            Margin = new Thickness(8, root.Children.Count == 0 ? 4 : 16, 0, 7)
         };
         t.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
         root.Children.Add(t);
 
         card = new StackPanel();
-        var b = new Border { CornerRadius = new CornerRadius(14), Child = card };
+        var b = new Border { CornerRadius = new CornerRadius(16), Child = card };
         b.SetResourceReference(Border.BackgroundProperty, "Track");
         root.Children.Add(b);
     }
 
+    Border MakeTile(string glyph, string title, out TextBlock sub, out Border circle, out TextBlock glyphText)
+    {
+        circle = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), HorizontalAlignment = HorizontalAlignment.Left };
+        glyphText = new TextBlock
+        {
+            Text = glyph, FontFamily = icons, FontSize = 15,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        circle.Child = glyphText;
+
+        var name = new TextBlock
+        {
+            Text = title, FontSize = 13, FontWeight = FontWeights.Medium, Margin = new Thickness(0, 12, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        sub = new TextBlock { FontSize = 11, Margin = new Thickness(0, 1, 0, 0) };
+        sub.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+
+        var sp = new StackPanel { Margin = new Thickness(14, 13, 12, 13) };
+        sp.Children.Add(circle);
+        sp.Children.Add(name);
+        sp.Children.Add(sub);
+
+        var tile = new Border
+        {
+            CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 8, 8),
+            Cursor = System.Windows.Input.Cursors.Hand, Child = sp
+        };
+        tile.SetResourceReference(Border.BackgroundProperty, "Track");
+        tile.MouseEnter += (_, _) => tile.Opacity = 0.85;
+        tile.MouseLeave += (_, _) => tile.Opacity = 1;
+        return tile;
+    }
+
+    void Tile(UniformGrid grid, string glyph, string title, bool value, Action<bool> set)
+    {
+        bool on = value;
+        var tile = MakeTile(glyph, title, out var sub, out var circle, out var gt);
+        void Paint()
+        {
+            circle.Background = on ? Accent : TileOff;
+            gt.Foreground = on ? Brushes.Black : Hex("#C7C7CC");
+            sub.Text = on ? "Включено" : "Выключено";
+        }
+        Paint();
+        tile.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            on = !on;
+            set(on);
+            Paint();
+            Changed();
+        };
+        grid.Children.Add(tile);
+    }
+
+    void ActionTile(UniformGrid grid, string glyph, string title, Action run)
+    {
+        var tile = MakeTile(glyph, title, out var sub, out var circle, out var gt);
+        circle.Background = TileOff;
+        gt.Foreground = Hex("#C7C7CC");
+        sub.Text = "Нажмите";
+        tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; run(); };
+        grid.Children.Add(tile);
+    }
+
     void AddRow(UIElement row)
     {
+        if (card == null) Section("");
         if (card!.Children.Count > 0)
         {
             var sep = new Border { Height = 1, Margin = new Thickness(16, 0, 0, 0) };

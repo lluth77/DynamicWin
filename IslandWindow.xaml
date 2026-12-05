@@ -146,18 +146,15 @@
                     <Grid x:Name="VSettings" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="62"/>
+                            <RowDefinition Height="56"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" VerticalAlignment="Center" Margin="28,8,0,0" IsHitTestVisible="False">
-                            <TextBlock Text="Настройки" FontSize="18" FontWeight="SemiBold"/>
-                            <TextBlock Text="Применяются сразу" FontSize="11.5" Foreground="{DynamicResource FgDim}"/>
-                        </StackPanel>
+                        <StackPanel x:Name="SettingsTabs" Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="22,6,0,0"/>
                         <Button x:Name="BtnSettingsClose" Grid.Row="0" Style="{StaticResource IconBtn}" Content="&#xE711;" ToolTip="Закрыть"
-                                Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,8,22,0"
+                                Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,6,22,0"
                                 Click="CloseSettings_Click"/>
                         <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                            <StackPanel x:Name="SettingsRoot" Margin="20,0,20,18"/>
+                            <StackPanel x:Name="SettingsRoot" Margin="20,2,12,18"/>
                         </ScrollViewer>
                     </Grid>
 

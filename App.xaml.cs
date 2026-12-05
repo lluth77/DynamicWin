@@ -51,7 +51,7 @@ public partial class App : Application
     /// <summary>Настройки открываются внутри островка (трей, двойной клик, шестерёнка).</summary>
     public static void ShowSettings() => Island?.OpenSettings();
 
-    void ExitApp()
+    public void ExitApp()
     {
         tray?.Dispose(); tray = null;
         Island?.Close();
