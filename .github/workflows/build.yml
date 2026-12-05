@@ -1,12 +1,79 @@
-name: build
-on: [push, workflow_dispatch]
+name: Build DynamicIsland bundle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: '8.0.x' }
-      - run: dotnet publish DynamicIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist
-      - uses: actions/upload-artifact@v4
-        with: { name: DynamicIsland, path: dist/DynamicIsland.exe }
+      - name: Checkout DynamicWin
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build DynamicIsland
+        shell: pwsh
+        run: |
+          dotnet publish DynamicIsland.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none `
+            -o "$env:RUNNER_TEMP\app"
+
+      - name: Download separate uninstaller repository
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/lluth77/DynamicWinUninstaller.git "$env:RUNNER_TEMP\uninstaller"
+
+      - name: Build Uninstaller
+        shell: pwsh
+        run: |
+          dotnet publish "$env:RUNNER_TEMP\uninstaller\DynamicIsland.Uninstaller.csproj" `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none `
+            -o "$env:RUNNER_TEMP\uninstaller-publish"
+
+      - name: Assemble one download folder and ZIP
+        shell: pwsh
+        run: |
+          $package = "$env:GITHUB_WORKSPACE\package"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+
+          Copy-Item "$env:RUNNER_TEMP\app\DynamicIsland.exe" $package
+          Copy-Item "$env:RUNNER_TEMP\uninstaller-publish\DynamicIsland-Uninstaller.exe" $package
+
+          @'
+          DynamicIsland for Windows 11
+
+          Files:
+          - DynamicIsland.exe: the island app
+          - DynamicIsland-Uninstaller.exe: removes the app executable, its startup entry and (if selected) its settings/logs.
+
+          Keep both EXE files in the same folder.
+          Run DynamicIsland.exe to start.
+          Run DynamicIsland-Uninstaller.exe to remove it.
+          '@ | Set-Content -Encoding UTF8 "$package\README.txt"
+
+          Compress-Archive -Path "$package\*" -DestinationPath "$env:GITHUB_WORKSPACE\DynamicIsland-Windows-x64.zip" -Force
+
+      - name: Upload one ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DynamicIsland-Windows-x64
+          path: DynamicIsland-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
