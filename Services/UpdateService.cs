@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Reflection;
@@ -68,13 +69,6 @@ public static class UpdateService
         }
 
         string baseDir = AppContext.BaseDirectory;
-        string helper = Path.Combine(baseDir, "DynamicIsland-Updater.exe");
-        if (!File.Exists(helper))
-        {
-            MessageBox.Show("В этой версии нет компонента установки обновлений. Скачайте свежий архив с GitHub Releases.", "DynamicIsland", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
         string zip = Path.Combine(Path.GetTempPath(), "DynamicIsland-update-" + version + ".zip");
         try
         {
@@ -84,6 +78,14 @@ public static class UpdateService
                 await using var input = await response.Content.ReadAsStreamAsync();
                 await using var output = new FileStream(zip, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 128, true);
                 await input.CopyToAsync(output);
+            }
+
+            string helper = Path.Combine(Path.GetTempPath(), "DynamicIsland-Updater-" + version + ".exe");
+            using (var archive = ZipFile.OpenRead(zip))
+            {
+                var helperEntry = archive.GetEntry("DynamicIsland-Updater.exe")
+                    ?? throw new InvalidDataException("В архиве отсутствует компонент установки обновлений.");
+                helperEntry.ExtractToFile(helper, true);
             }
 
             var start = new ProcessStartInfo(helper) { UseShellExecute = false, WorkingDirectory = baseDir };
