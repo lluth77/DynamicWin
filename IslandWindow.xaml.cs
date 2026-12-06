@@ -116,7 +116,8 @@ public partial class IslandWindow : Window
         else if (media?.Cover != null) ApplyAccent(Palette.Dominant(media.Cover));
         else ApplyAccent(Palette.Default);
         Island.Margin = new Thickness(0, S.OffsetY, 0, 0);
-        if (!S.EnableMusic) RemoveCard("music");
+        if (!S.EnableMusic || !S.ShowMusicInIsland) RemoveCard("music");
+        else if (media?.HasSession == true) OnMedia(media);
         UpdateSnow();
         lastScreen = "";
         Render();
