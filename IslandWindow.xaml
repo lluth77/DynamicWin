@@ -182,6 +182,9 @@
                 Background="{DynamicResource IslandBg}" BorderBrush="{DynamicResource Rim}" BorderThickness="1"
                 Visibility="Collapsed" Cursor="Hand" ToolTip="Показать текущую загрузку"
                 MouseLeftButtonUp="DownloadBubble_Click" Panel.ZIndex="10">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="DownloadBubbleOffset"/>
+            </Border.RenderTransform>
             <Grid>
                 <Ellipse Stroke="{DynamicResource Track}" StrokeThickness="2"/>
                 <Ellipse x:Name="DownloadRing" Stroke="{DynamicResource Accent}" StrokeThickness="2"

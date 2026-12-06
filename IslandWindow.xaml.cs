@@ -78,10 +78,14 @@ public partial class IslandWindow : Window
             clip.RadiusX = clip.RadiusY = r;
         };
         Island.SizeChanged += (_, _) =>
+        {
             Island.CornerRadius = new CornerRadius(Math.Min(Island.ActualHeight / 2, 36));
+            PositionDownloadBubble();
+        };
 
         Island.Width = S.CompactWidth;
         Island.Height = S.CompactHeight;
+        PositionDownloadBubble();
 
         lifeTimer.Tick += (_, _) => LifeTick();
         collapseTimer.Tick += (_, _) =>
@@ -286,6 +290,16 @@ public partial class IslandWindow : Window
         Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, x, b.Top, pw, ph, Native.SWP_NOACTIVATE);
     }
 
+    // Закрепляем круг за правым краем капсулы. TranslateTransform задаёт
+    // смещение от центра окна; Margin здесь не подходит: WPF делит разницу
+    // левого/правого отступов пополам.
+    void PositionDownloadBubble()
+    {
+        DownloadBubble.Margin = new Thickness(0, S.OffsetY, 0, 0);
+        double islandWidth = Island.ActualWidth > 0 ? Island.ActualWidth : Island.Width;
+        DownloadBubbleOffset.X = Math.Max(0, islandWidth / 2 + 25);
+    }
+
     // ───────────────────────── карточки ─────────────────────────
 
     public void Post(Card c)
@@ -445,7 +459,7 @@ public partial class IslandWindow : Window
         bool glow = (vk == VK.MusicC || vk == VK.MusicF) && media?.IsPlaying == true;
         GlowLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(glow ? 1 : 0, Ms(500)));
         PrivacyIndicators.BeginAnimation(OpacityProperty, new DoubleAnimation((micShown || cameraShown) && (vk == VK.Idle || vk == VK.MusicC) ? 1 : 0, Ms(180)));
-        DownloadBubble.Margin = new Thickness(Math.Max(0, Island.Width / 2 + 27), S.OffsetY, 0, 0);
+        PositionDownloadBubble();
 
         UpdateTimers();
     }

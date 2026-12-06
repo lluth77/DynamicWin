@@ -49,7 +49,12 @@ public sealed class DownloadService : IDisposable
 
     public void Start()
     {
-        timer = new Timer(_ => Scan(), null, 3000, 3000);
+        if (timer != null) return;
+        Log.Write($"download monitor started: folder='{folder}', exists={Directory.Exists(folder)}");
+        // Сканируем сразу после запуска, затем проверяем папку раз в секунду.
+        // Короткие загрузки больше не теряются из-за задержки первого прохода.
+        Scan();
+        timer = new Timer(_ => Scan(), null, 1000, 1000);
     }
 
     void Scan()
@@ -59,6 +64,7 @@ public sealed class DownloadService : IDisposable
         {
             if (!Directory.Exists(folder))
             {
+                Log.Write("download folder does not exist: " + folder);
                 Publish(null);
                 return;
             }
@@ -102,6 +108,7 @@ public sealed class DownloadService : IDisposable
                 foreach (var suffix in PartialSuffixes)
                     if (displayName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                     { displayName = displayName[..^suffix.Length]; break; }
+                Log.Write($"download detected: '{file.FullName}', bytes={bytes}, browser={browser.name}");
                 Publish(new DownloadInfo(browser.name, displayName, browser.path, bytes));
             }
         }
