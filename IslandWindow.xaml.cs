@@ -39,7 +39,7 @@ public partial class IslandWindow : Window
     readonly DispatcherTimer lifeTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     readonly DispatcherTimer collapseTimer = new() { Interval = TimeSpan.FromSeconds(1.8) };
     readonly DispatcherTimer topTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     readonly DispatcherTimer snowTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly List<(Ellipse flake, double fall, double drift)> snowflakes = new();
     readonly Random snowRandom = new();
@@ -112,12 +112,9 @@ public partial class IslandWindow : Window
     public void ApplySettings()
     {
         Theme.Apply(S);
-        if (media != null)
-        {
-            if (S.AccentMode == "Custom") ApplyAccent(ParseAccent(S.CustomAccentHex));
-            else if (!media.IsPlaying) ApplyAccent(Colors.Gray);
-            else if (media.Cover != null) ApplyAccent(Palette.Dominant(media.Cover));
-        }
+        if (S.AccentMode == "Custom") ApplyAccent(ParseAccent(S.CustomAccentHex));
+        else if (media?.Cover != null) ApplyAccent(Palette.Dominant(media.Cover));
+        else ApplyAccent(Palette.Default);
         Island.Margin = new Thickness(0, S.OffsetY, 0, 0);
         if (!S.EnableMusic) RemoveCard("music");
         UpdateSnow();
