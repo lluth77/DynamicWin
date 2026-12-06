@@ -23,7 +23,6 @@ try
         foreach (var entry in archive.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name)) continue;
-            if (string.Equals(entry.Name, "DynamicIsland-Updater.exe", StringComparison.OrdinalIgnoreCase)) continue;
             string destination = Path.GetFullPath(Path.Combine(installDir, entry.FullName));
             if (!destination.StartsWith(installDir, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Недопустимый путь в архиве.");
