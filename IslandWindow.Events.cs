@@ -90,7 +90,7 @@ public partial class IslandWindow
 
         if (!S.EnableMusic || !m.HasSession)
         {
-            lastTrack = ""; musicDismissed = false;
+            lastTrack = ""; musicDismissed = false; lastMediaSig = "";
             RemoveCard("music");
             return;
         }
@@ -107,6 +107,13 @@ public partial class IslandWindow
 
         if (musicDismissed) return;
 
+        // Windows присылает события чаще, чем что-то реально меняется (позиция, громкость, shuffle…).
+        // Перерисовываем остров только когда изменился трек, статус воспроизведения или обложка.
+        string sig = track + "|" + m.IsPlaying + "|" + m.Source + "|"
+                     + (m.Cover == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(m.Cover));
+        if (sig == lastMediaSig && cards.Exists(x => x.Key == "music")) return;
+        lastMediaSig = sig;
+
         Post(new Card
         {
             Key = "music", Kind = CardKind.Music,
@@ -118,7 +125,7 @@ public partial class IslandWindow
         {
             expanded = true;
             Render();
-            StartCollapse(3.5);
+            StartCollapse(1.2);
         }
     }
 

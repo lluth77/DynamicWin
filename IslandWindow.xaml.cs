@@ -25,6 +25,8 @@ public partial class IslandWindow : Window
     int active = -1;
     bool expanded, hovered, fullscreenHidden;
     bool settingsOpen;
+    string idleText = "";
+    double idleW;
     SettingsPanel? settingsPanel;
     const double SettingsW = 580;
     FrameworkElement? curView;
@@ -38,13 +40,18 @@ public partial class IslandWindow : Window
     readonly DispatcherTimer collapseTimer = new() { Interval = TimeSpan.FromSeconds(1.8) };
     readonly DispatcherTimer topTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    readonly DispatcherTimer waveTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly DispatcherTimer snowTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly List<(Ellipse flake, double fall, double drift)> snowflakes = new();
     readonly Random snowRandom = new();
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Rectangle[] barsC, barsF;
-    readonly double[] lvl = { 0.18, 0.18, 0.18, 0.18 };
+    readonly double[] lvl = { 0.2, 0.2, 0.2, 0.2, 0.2 };
+    bool waveOn;
+    double lastWaveT, gainRef = 0.05, quietFor, prevNorm;
+    string lastMediaSig = "";
+    IntPtr lastFg;
+    int topTicks;
+    int lastX = int.MinValue, lastY, lastPW, lastPH;
     readonly RectangleGeometry clip = new();
     FrameworkElement? dragTrack;
 
@@ -54,8 +61,11 @@ public partial class IslandWindow : Window
     public IslandWindow()
     {
         InitializeComponent();
-        barsC = MakeBars(WaveC, 4, 3, 16);
-        barsF = MakeBars(WaveF, 4, 3, 14);
+        barsC = MakeBars(WaveC, 5, 3.4, 20);
+        barsF = MakeBars(WaveF, 5, 3.6, 22);
+        BtnPrevT.Content = MakeIcon("prev", 13); BtnNextT.Content = MakeIcon("next", 13);
+        BtnPrevF.Content = MakeIcon("prev", 20); BtnNextF.Content = MakeIcon("next", 20);
+        UpdatePlayGlyph();
         Inner.Clip = clip;
         Inner.SizeChanged += (_, _) =>
         {
@@ -79,7 +89,6 @@ public partial class IslandWindow : Window
         };
         topTimer.Tick += (_, _) => TopTick();
         progressTimer.Tick += (_, _) => ProgressTick();
-        waveTimer.Tick += (_, _) => WaveTick();
         snowTimer.Tick += (_, _) => SnowTick();
 
         SourceInitialized += (_, _) =>
@@ -95,7 +104,7 @@ public partial class IslandWindow : Window
             topTimer.Start();
         };
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => { lastScreen = ""; EnsureWindow(winW, winH); });
-        Closed += (_, _) => { settingsPanel?.Flush(); lifeTimer.Stop(); topTimer.Stop(); waveTimer.Stop(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); };
+        Closed += (_, _) => { settingsPanel?.Flush(); lifeTimer.Stop(); topTimer.Stop(); StopWave(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); };
     }
 
     // ───────────────────────── настройки / окно ─────────────────────────
@@ -112,6 +121,21 @@ public partial class IslandWindow : Window
 
     public void ToggleUserHidden() { UserHidden = !UserHidden; UpdateVisibility(); }
 
+    /// <summary>Текст на пустом островке (часы, погода, курс — задаются аддонами).</summary>
+    public void SetIdleText(string text)
+    {
+        text ??= "";
+        if (text == idleText) return;
+        idleText = text;
+        IdleText.Text = text;
+        IdleText.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        IdleText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double w = text.Length > 0 ? IdleText.DesiredSize.Width : 0;
+        bool resize = Math.Abs(w - idleW) > 2;
+        idleW = w;
+        if (resize && Active == null && !settingsOpen) Render();
+    }
+
     /// <summary>Настройки раскрываются прямо из островка (без отдельного окна).</summary>
     public void OpenSettings()
     {
@@ -120,7 +144,7 @@ public partial class IslandWindow : Window
             Log.Write("OpenSettings: visible=" + IsVisible + " userHidden=" + UserHidden + " fullscreenHidden=" + fullscreenHidden);
             if (UserHidden) { UserHidden = false; UpdateVisibility(); }
             if (settingsOpen) return;
-            settingsPanel ??= new SettingsPanel(SettingsRoot, SettingsTabs, ApplySettings);
+            settingsPanel ??= new SettingsPanel(SettingsRoot, SettingsTabs, ApplySettings, Render);
             settingsPanel.Build();
             SettingsScroll.ScrollToTop();
             settingsOpen = true;
@@ -176,8 +200,25 @@ public partial class IslandWindow : Window
             try { fs = IsFullscreenAppActive(); } catch { }
         }
         if (fs != fullscreenHidden) { Log.Write("fullscreen detection changed: " + fs + " (" + fsInfo + ")"); fullscreenHidden = fs; UpdateVisibility(); }
-        if (IsVisible)
+        // Раньше окно «поднималось» каждые 2 с — на прозрачном окне это давало заметные подёргивания.
+        // Теперь поднимаем только если над островком реально оказалось другое окно из верхнего слоя.
+        if (IsVisible && IsCoveredByTopmost())
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
+    bool IsCoveredByTopmost()
+    {
+        try
+        {
+            var w = Native.GetWindow(hwnd, Native.GW_HWNDPREV);
+            for (int i = 0; i < 60 && w != IntPtr.Zero; i++, w = Native.GetWindow(w, Native.GW_HWNDPREV))
+            {
+                if (!Native.IsWindowVisible(w)) continue;
+                if ((Native.GetWindowLong(w, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0) return true;
+            }
+        }
+        catch { return true; }
+        return false;
     }
 
     string fsInfo = "";
@@ -223,6 +264,7 @@ public partial class IslandWindow : Window
             // сначала переносим на нужный монитор, чтобы узнать его DPI
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, b.Left + b.Width / 2, b.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             lastScreen = scr.DeviceName;
+            lastX = int.MinValue;
         }
         double scale = Native.GetDpiForWindow(hwnd) / 96.0;
         if (scale <= 0) scale = 1;
@@ -230,6 +272,8 @@ public partial class IslandWindow : Window
         int pw = (int)Math.Ceiling((needW + padX * 2) * scale);
         int ph = (int)Math.Ceiling((S.OffsetY + needH + padB) * scale);
         int x = b.Left + (b.Width - pw) / 2 + (int)Math.Round(S.OffsetX * scale);
+        if (x == lastX && b.Top == lastY && pw == lastPW && ph == lastPH) return;   // ничего не изменилось
+        lastX = x; lastY = b.Top; lastPW = pw; lastPH = ph;
         Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, x, b.Top, pw, ph, Native.SWP_NOACTIVATE);
     }
 
@@ -317,14 +361,19 @@ public partial class IslandWindow : Window
         if (settingsOpen)
         {
             vk = VK.Settings; w = SettingsW;
-            h = Math.Clamp(MaxPanelHeight(), 260, 450);
+            double want = 56 + (settingsPanel?.ContentHeight(SettingsW) ?? 300);
+            h = Math.Clamp(want, 180, Math.Min(MaxPanelHeight(), 460));
             return;
         }
-        if (c == null) return;
+        if (c == null)
+        {
+            if (idleW > 0) w = Math.Clamp(Math.Max(cw, idleW + 10), cw, 520);   // текст аддона на пустом островке
+            return;
+        }
         switch (c.Kind)
         {
             case CardKind.Music:
-                if (expanded) { vk = VK.MusicF; w = S.ExpandedWidth; h = 156; }
+                if (expanded) { vk = VK.MusicF; w = S.ExpandedWidth; h = 196; }
                 else { vk = VK.MusicC; w = cw + 70; h = ch; }
                 break;
             case CardKind.Volume:
@@ -476,10 +525,34 @@ public partial class IslandWindow : Window
 
     // ───────────────────────── содержимое ─────────────────────────
 
+    /// <summary>Закрашенные скруглённые значки плеера (как на iPhone): заливка + скруглённый контур.</summary>
+    static Path MakeIcon(string kind, double size)
+    {
+        string d = kind switch
+        {
+            "play"  => "M5,3 L17,10 L5,17 Z",
+            "pause" => "M4,3 H8 V17 H4 Z M12,3 H16 V17 H12 Z",
+            "next"  => "M3,3 L13,10 L3,17 Z M15,3 H17 V17 H15 Z",
+            _       => "M17,3 L7,10 L17,17 Z M3,3 H5 V17 H3 Z",
+        };
+        var p = new Path
+        {
+            Data = Geometry.Parse(d), Stretch = Stretch.Uniform, Width = size, Height = size,
+            StrokeThickness = size >= 20 ? 3.0 : 2.4,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        p.SetResourceReference(Shape.FillProperty, "Fg");
+        p.SetResourceReference(Shape.StrokeProperty, "Fg");
+        return p;
+    }
+
     void UpdatePlayGlyph()
     {
-        string g = media?.IsPlaying == true ? "\uE769" : "\uE768";
-        BtnPlayT.Content = g; BtnPlayF.Content = g;
+        string k = media?.IsPlaying == true ? "pause" : "play";
+        BtnPlayT.Content = MakeIcon(k, 14);
+        BtnPlayF.Content = MakeIcon(k, 26);
     }
 
     static void SetCover(Border img, System.Windows.Media.ImageSource? src)
@@ -578,9 +651,9 @@ public partial class IslandWindow : Window
             var r = new Rectangle
             {
                 Width = bw, Height = bh, RadiusX = bw / 2, RadiusY = bw / 2,
-                Margin = new Thickness(i == 0 ? 0 : 2.5, 0, 0, 0),
+                Margin = new Thickness(i == 0 ? 0 : 3, 0, 0, 0),
                 RenderTransformOrigin = new Point(0.5, 0.5),
-                RenderTransform = new ScaleTransform(1, 0.18),
+                RenderTransform = new ScaleTransform(1, 0.2),
                 VerticalAlignment = VerticalAlignment.Center
             };
             r.SetResourceReference(Shape.FillProperty, "Accent");
@@ -599,15 +672,49 @@ public partial class IslandWindow : Window
         }
     }
 
-    void WaveTick()
+    void StartWave()
+    {
+        if (waveOn) return;
+        waveOn = true;
+        lastWaveT = clock.Elapsed.TotalSeconds;
+        CompositionTarget.Rendering += WaveFrame;
+    }
+
+    void StopWave()
+    {
+        if (!waveOn) return;
+        waveOn = false;
+        CompositionTarget.Rendering -= WaveFrame;
+    }
+
+    /// <summary>
+    /// Анимация столбиков на частоте кадров монитора: реальный уровень звука из Windows,
+    /// автоматически нормированный под текущую громкость, с быстрой атакой и мягким спадом (как на iPhone).
+    /// Если Windows уровень не отдаёт, столбики живут по собственной волне.
+    /// </summary>
+    void WaveFrame(object? sender, EventArgs e)
     {
         double t = clock.Elapsed.TotalSeconds;
+        double dt = Math.Clamp(t - lastWaveT, 0.001, 0.1);
+        lastWaveT = t;
+
         double peak = App.Audio.GetPeak();
+        gainRef = Math.Max(Math.Max(peak, 0.04), gainRef - dt * 0.05);   // «помним» максимум и медленно забываем
+        double norm = Math.Clamp(peak / gainRef, 0, 1);
+        quietFor = peak < 0.004 ? quietFor + dt : 0;
+        if (quietFor > 1.2) norm = 0.55 + 0.35 * Math.Sin(t * 1.9);       // запасной вариант без сигнала
+
+        double kick = Math.Max(0, norm - prevNorm);                       // удар в ритм
+        prevNorm = norm;
+
         for (int i = 0; i < lvl.Length; i++)
         {
-            double wob = 0.5 + 0.5 * Math.Sin(t * (5.0 + i * 1.7) + i * 1.3);
-            double target = Math.Clamp(0.2 + peak * 1.9 * (0.45 + 0.55 * wob), 0.18, 1.0);
-            lvl[i] += (target - lvl[i]) * 0.35;
+            double s1 = 0.5 + 0.5 * Math.Sin(t * (7.0 + i * 2.3) + i * 1.7);
+            double s2 = 0.5 + 0.5 * Math.Sin(t * (3.1 + i * 1.1) + i * 4.1);
+            double wob = 0.6 * s1 + 0.4 * s2;
+            double target = 0.2 + 0.8 * Math.Clamp(norm * (0.3 + 0.7 * wob) + kick * 0.7, 0, 1);
+            double rate = target > lvl[i] ? 26 : 9;                       // быстро вверх, плавно вниз
+            lvl[i] += (target - lvl[i]) * (1 - Math.Exp(-rate * dt));
         }
         SetBars();
     }
@@ -616,11 +723,11 @@ public partial class IslandWindow : Window
     {
         bool music = Active?.Kind == CardKind.Music && IsVisible && !settingsOpen;
         bool play = music && media?.IsPlaying == true;
-        if (play) { if (!waveTimer.IsEnabled) waveTimer.Start(); }
+        if (play) StartWave();
         else
         {
-            if (waveTimer.IsEnabled) waveTimer.Stop();
-            for (int i = 0; i < lvl.Length; i++) lvl[i] = 0.18;
+            StopWave();
+            for (int i = 0; i < lvl.Length; i++) lvl[i] = 0.2;
             SetBars();
         }
         bool prog = music && expanded;

@@ -1,0 +1,10 @@
+{
+  "name": "Курс доллара",
+  "type": "idle-text",
+  "template": "$ {value:0.00} ₽",
+  "source": {
+    "url": "https://open.er-api.com/v6/latest/USD",
+    "path": "rates.RUB",
+    "refreshMinutes": 30
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Часы",
+  "type": "idle-text",
+  "template": "{time}  ·  {date}"
+}

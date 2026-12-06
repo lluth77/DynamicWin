@@ -19,6 +19,9 @@ static class Theme
         r["Fg"] = Frozen(fg);
         r["FgDim"] = Frozen(Color.FromArgb(0x99, fg.R, fg.G, fg.B));
         r["Track"] = Frozen(Color.FromArgb(0x30, fg.R, fg.G, fg.B));
+        r["Tile"] = Frozen(Color.FromArgb(light ? (byte)0x0E : (byte)0x0F, fg.R, fg.G, fg.B));
+        r["TileOn"] = Frozen(Color.FromArgb(light ? (byte)0x22 : (byte)0x24, fg.R, fg.G, fg.B));
+        r["Hair"] = Frozen(Color.FromArgb(light ? (byte)0x1C : (byte)0x1F, fg.R, fg.G, fg.B));
         r["Rim"] = Frozen(Color.FromArgb(light ? (byte)0x22 : (byte)0x2A, fg.R, fg.G, fg.B));
     }
 }

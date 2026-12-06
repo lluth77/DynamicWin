@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -23,6 +24,7 @@ public sealed class SettingsPanel
         ("\uE790", "Вид"),
         ("\uE707", "Положение"),
         ("\uE713", "Поведение"),
+        ("\uE7B8", "Аддоны"),
         ("\uE712", "Ещё"),
     };
 
@@ -32,14 +34,19 @@ public sealed class SettingsPanel
     readonly StackPanel root;
     readonly StackPanel tabs;
     readonly Action applied;
+    readonly Action relayout;
     readonly DispatcherTimer saveTimer;
     readonly FontFamily icons;
     StackPanel? card;
     int groupId;
     int page;
+    int stamp;
+    List<AddonInfo>? catalog;
+    bool catalogFailed;
 
-    public SettingsPanel(StackPanel root, StackPanel tabs, Action applied)
+    public SettingsPanel(StackPanel root, StackPanel tabs, Action applied, Action relayout)
     {
+        this.relayout = relayout;
         this.root = root;
         this.tabs = tabs;
         this.applied = applied;
@@ -62,6 +69,13 @@ public sealed class SettingsPanel
         applied();
     }
 
+    /// <summary>Высота содержимого текущей страницы — остров подстраивается под неё (без пустого места).</summary>
+    public double ContentHeight(double width)
+    {
+        root.Measure(new Size(width, double.PositiveInfinity));
+        return root.DesiredSize.Height;
+    }
+
     static Style Res(string key) => (Style)Application.Current.FindResource(key);
     static Brush Hex(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
 
@@ -69,6 +83,8 @@ public sealed class SettingsPanel
 
     public void Build()
     {
+        catalog = null;
+        catalogFailed = false;
         BuildTabs();
         BuildPage(false);
     }
@@ -104,7 +120,7 @@ public sealed class SettingsPanel
                 Margin = new Thickness(0, 0, 4, 0), Cursor = System.Windows.Input.Cursors.Hand,
                 Child = row, Background = Brushes.Transparent, ToolTip = Pages[i].Title
             };
-            if (sel) b.SetResourceReference(Border.BackgroundProperty, "Track");
+            if (sel) b.SetResourceReference(Border.BackgroundProperty, "TileOn");
             else ic.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
 
             b.MouseEnter += (_, _) => { if (idx != page) b.Opacity = 0.7; };
@@ -116,6 +132,7 @@ public sealed class SettingsPanel
                 page = idx;
                 BuildTabs();
                 BuildPage(true);
+                relayout();
             };
             tabs.Children.Add(b);
         }
@@ -126,6 +143,7 @@ public sealed class SettingsPanel
         root.Children.Clear();
         card = null;
         groupId = 0;
+        stamp++;
 
         switch (page)
         {
@@ -133,6 +151,7 @@ public sealed class SettingsPanel
             case 1: PageLook(); break;
             case 2: PagePosition(); break;
             case 3: PageBehavior(); break;
+            case 4: PageAddons(); break;
             default: PageMore(); break;
         }
 
@@ -208,6 +227,119 @@ public sealed class SettingsPanel
         SliderRow("Время показа", 2, 15, S.NotificationSeconds, v => (int)v + " с", v => S.NotificationSeconds = (int)v, 1);
     }
 
+    // ───── аддоны ─────
+
+    async void PageAddons()
+    {
+        int my = stamp;
+        Label("Каталог аддонов — устанавливаются одним нажатием");
+        bool awaited = false;
+
+        if (catalog == null && !catalogFailed)
+        {
+            var loading = new TextBlock { Text = "Загрузка каталога…", FontSize = 13, Margin = new Thickness(8, 6, 0, 0) };
+            loading.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+            root.Children.Add(loading);
+            var list = await AddonManager.Instance.FetchCatalogAsync();
+            awaited = true;
+            if (my != stamp) return;               // пользователь уже ушёл на другую вкладку
+            if (list == null) catalogFailed = true; else catalog = list;
+            root.Children.Remove(loading);
+        }
+
+        if (catalogFailed)
+        {
+            var msg = new TextBlock
+            {
+                Text = "Не удалось загрузить каталог. Проверьте интернет и что репозиторий публичный.",
+                FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6, 8, 12)
+            };
+            msg.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+            root.Children.Add(msg);
+            var retry = new Button { Style = Res("PillBtn"), Content = "Повторить", Tag = Hex("#3A3A3C"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 0, 0) };
+            retry.Click += (_, _) => { catalogFailed = false; catalog = null; BuildPage(false); };
+            root.Children.Add(retry);
+        }
+        else if (catalog != null && catalog.Count == 0)
+        {
+            var msg = new TextBlock { Text = "В каталоге пока нет аддонов.", FontSize = 13, Margin = new Thickness(8, 6, 0, 0) };
+            msg.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+            root.Children.Add(msg);
+        }
+        else if (catalog != null)
+        {
+            foreach (var a in catalog) root.Children.Add(AddonRow(a));
+        }
+
+        if (awaited) relayout();
+    }
+
+    Border AddonRow(AddonInfo a)
+    {
+        var mgr = AddonManager.Instance;
+        bool installed = mgr.IsInstalled(a.Id);
+
+        var g = new Grid { Margin = new Thickness(14, 12, 12, 12) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var ico = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        ico.SetResourceReference(Border.BackgroundProperty, "TileOn");
+        ico.Child = new TextBlock { Text = a.Icon, FontSize = 19, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        g.Children.Add(ico);
+
+        var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        head.Children.Add(new TextBlock { Text = a.Name, FontSize = 14, FontWeight = FontWeights.Medium });
+        var ver = new TextBlock { Text = "  v" + a.Version, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1) };
+        ver.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+        head.Children.Add(ver);
+        tx.Children.Add(head);
+        var desc = new TextBlock { Text = a.Description, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+        desc.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
+        tx.Children.Add(desc);
+        var err = new TextBlock { FontSize = 11.5, Foreground = Hex("#FF6B6B"), Visibility = Visibility.Collapsed, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
+        tx.Children.Add(err);
+        Grid.SetColumn(tx, 1);
+        g.Children.Add(tx);
+
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (!installed)
+        {
+            var btn = new Button { Style = Res("PillBtn"), Content = "Установить", Tag = Hex("#4C5BD4") };
+            btn.Click += async (_, _) =>
+            {
+                btn.IsEnabled = false;
+                btn.Content = "…";
+                string? e = await mgr.InstallAsync(a);
+                if (e == null) { BuildPage(false); relayout(); return; }
+                btn.IsEnabled = true;
+                btn.Content = "Установить";
+                err.Text = e;
+                err.Visibility = Visibility.Visible;
+            };
+            right.Children.Add(btn);
+        }
+        else
+        {
+            var cb = new CheckBox { Style = Res("Toggle"), IsChecked = mgr.IsEnabled(a.Id), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            cb.Checked += (_, _) => mgr.SetEnabled(a.Id, true);
+            cb.Unchecked += (_, _) => mgr.SetEnabled(a.Id, false);
+            var del = new Button { Style = Res("PillBtn"), Content = "Удалить", Tag = Hex("#3A3A3C") };
+            del.Click += (_, _) => { mgr.Remove(a.Id); BuildPage(false); relayout(); };
+            right.Children.Add(cb);
+            right.Children.Add(del);
+        }
+        Grid.SetColumn(right, 2);
+        g.Children.Add(right);
+
+        var row = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 8, 8), BorderThickness = new Thickness(1), Child = g };
+        row.SetResourceReference(Border.BackgroundProperty, "Tile");
+        row.SetResourceReference(Border.BorderBrushProperty, "Hair");
+        return row;
+    }
+
     void PageMore()
     {
         Label("Действия");
@@ -248,54 +380,59 @@ public sealed class SettingsPanel
         root.Children.Add(t);
 
         card = new StackPanel();
-        var b = new Border { CornerRadius = new CornerRadius(16), Child = card };
-        b.SetResourceReference(Border.BackgroundProperty, "Track");
+        var b = new Border { CornerRadius = new CornerRadius(16), Child = card, BorderThickness = new Thickness(1) };
+        b.SetResourceReference(Border.BackgroundProperty, "Tile");
+        b.SetResourceReference(Border.BorderBrushProperty, "Hair");
         root.Children.Add(b);
     }
 
-    Border MakeTile(string glyph, string title, out TextBlock sub, out Border circle, out TextBlock glyphText)
+    Border MakeTile(string glyph, string title, out TextBlock icon, out TextBlock name, out Border dot)
     {
-        circle = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), HorizontalAlignment = HorizontalAlignment.Left };
-        glyphText = new TextBlock
+        icon = new TextBlock
         {
-            Text = glyph, FontFamily = icons, FontSize = 15,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            Text = glyph, FontFamily = icons, FontSize = 21,
+            HorizontalAlignment = HorizontalAlignment.Center
         };
-        circle.Child = glyphText;
-
-        var name = new TextBlock
+        name = new TextBlock
         {
-            Text = title, FontSize = 13, FontWeight = FontWeights.Medium, Margin = new Thickness(0, 12, 0, 0),
-            TextTrimming = TextTrimming.CharacterEllipsis
+            Text = title, FontSize = 12.5, FontWeight = FontWeights.Medium, Margin = new Thickness(0, 9, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
         };
-        sub = new TextBlock { FontSize = 11, Margin = new Thickness(0, 1, 0, 0) };
-        sub.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
-
-        var sp = new StackPanel { Margin = new Thickness(14, 13, 12, 13) };
-        sp.Children.Add(circle);
+        var sp = new StackPanel { Margin = new Thickness(8, 17, 8, 15), VerticalAlignment = VerticalAlignment.Center };
+        sp.Children.Add(icon);
         sp.Children.Add(name);
-        sp.Children.Add(sub);
+
+        dot = new Border
+        {
+            Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 9, 9, 0),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
+        };
+        dot.SetResourceReference(Border.BackgroundProperty, "Accent");
+
+        var grid = new Grid();
+        grid.Children.Add(sp);
+        grid.Children.Add(dot);
 
         var tile = new Border
         {
-            CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 8, 8),
-            Cursor = System.Windows.Input.Cursors.Hand, Child = sp
+            CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 8, 8), BorderThickness = new Thickness(1),
+            Cursor = System.Windows.Input.Cursors.Hand, Child = grid
         };
-        tile.SetResourceReference(Border.BackgroundProperty, "Track");
-        tile.MouseEnter += (_, _) => tile.Opacity = 0.85;
-        tile.MouseLeave += (_, _) => tile.Opacity = 1;
+        tile.SetResourceReference(Border.BackgroundProperty, "Tile");
+        tile.SetResourceReference(Border.BorderBrushProperty, "Hair");
         return tile;
     }
 
     void Tile(UniformGrid grid, string glyph, string title, bool value, Action<bool> set)
     {
         bool on = value;
-        var tile = MakeTile(glyph, title, out var sub, out var circle, out var gt);
+        var tile = MakeTile(glyph, title, out var icon, out var name, out var dot);
         void Paint()
         {
-            circle.Background = on ? Accent : TileOff;
-            gt.Foreground = on ? Brushes.Black : Hex("#C7C7CC");
-            sub.Text = on ? "Включено" : "Выключено";
+            tile.SetResourceReference(Border.BackgroundProperty, on ? "TileOn" : "Tile");
+            icon.SetResourceReference(TextBlock.ForegroundProperty, on ? "Accent" : "FgDim");
+            name.SetResourceReference(TextBlock.ForegroundProperty, on ? "Fg" : "FgDim");
+            dot.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         }
         Paint();
         tile.MouseLeftButtonUp += (_, e) =>
@@ -311,10 +448,12 @@ public sealed class SettingsPanel
 
     void ActionTile(UniformGrid grid, string glyph, string title, Action run)
     {
-        var tile = MakeTile(glyph, title, out var sub, out var circle, out var gt);
-        circle.Background = TileOff;
-        gt.Foreground = Hex("#C7C7CC");
-        sub.Text = "Нажмите";
+        var tile = MakeTile(glyph, title, out var icon, out var name, out var dot);
+        dot.Visibility = Visibility.Collapsed;
+        icon.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+        name.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+        tile.MouseEnter += (_, _) => tile.SetResourceReference(Border.BackgroundProperty, "TileOn");
+        tile.MouseLeave += (_, _) => tile.SetResourceReference(Border.BackgroundProperty, "Tile");
         tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; run(); };
         grid.Children.Add(tile);
     }

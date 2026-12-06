@@ -41,6 +41,9 @@
                     <!-- ===== Пусто ===== -->
                     <Grid x:Name="VIdle" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
+                        <TextBlock x:Name="IdleText" Visibility="Collapsed" FontSize="13" FontWeight="Medium" Margin="14,0"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Fg}"
+                                   TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
                     </Grid>
 
                     <!-- ===== Музыка: компактно ===== -->
@@ -52,58 +55,46 @@
                                 <Border x:Name="CoverImgC" CornerRadius="6"/>
                             </Grid>
                         </Border>
-                        <StackPanel x:Name="WaveC" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" Height="16"/>
+                        <StackPanel x:Name="WaveC" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" Height="20"/>
                     </Grid>
 
                     <!-- ===== Музыка: развёрнуто ===== -->
                     <Grid x:Name="VMusicF" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
 
-                        <Border Width="92" Height="92" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="18,18,0,0" Background="{DynamicResource Track}">
+                        <Border Width="72" Height="72" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="20,18,0,0" Background="{DynamicResource Track}">
                             <Grid>
-                                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="34" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource FgDim}"/>
+                                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource FgDim}"/>
                                 <Border x:Name="CoverImgF" CornerRadius="16"/>
                             </Grid>
                         </Border>
 
-                        <Grid Margin="124,16,16,0" VerticalAlignment="Top" Height="96">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" Height="16">
-                                <StackPanel x:Name="WaveF" Orientation="Horizontal" Height="14" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="SrcF" Margin="8,0,0,0" FontSize="11" Foreground="{DynamicResource FgDim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
-                            <TextBlock x:Name="TitleF" Grid.Row="1" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
-                            <TextBlock x:Name="ArtistF" Grid.Row="2" FontSize="13" Foreground="{DynamicResource FgDim}" TextTrimming="CharacterEllipsis"/>
-                            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-                                <Button x:Name="BtnPrevF" Style="{StaticResource IconBtn}" Width="36" Height="36" FontSize="16" Content="&#xE892;" Click="Prev_Click"/>
-                                <Button x:Name="BtnPlayF" Style="{StaticResource IconBtn}" Width="44" Height="44" FontSize="22" Margin="6,0" Content="&#xE768;" Click="Play_Click"/>
-                                <Button x:Name="BtnNextF" Style="{StaticResource IconBtn}" Width="36" Height="36" FontSize="16" Content="&#xE893;" Click="Next_Click"/>
-                            </StackPanel>
+                        <StackPanel Margin="108,18,20,0" VerticalAlignment="Top" Height="72">
+                            <TextBlock x:Name="TitleF" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,8,64,0"/>
+                            <TextBlock x:Name="ArtistF" FontSize="13" Foreground="{DynamicResource FgDim}" TextTrimming="CharacterEllipsis" Margin="0,1,64,0"/>
+                            <TextBlock x:Name="SrcF" FontSize="11" Foreground="{DynamicResource FgDim}" TextTrimming="CharacterEllipsis" Margin="0,3,64,0"/>
+                        </StackPanel>
+                        <StackPanel x:Name="WaveF" Orientation="Horizontal" Height="22" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,40,22,0"/>
+
+                        <Grid x:Name="MusicTrack" Margin="20,106,20,0" VerticalAlignment="Top" Height="16" Background="Transparent" Cursor="Hand"
+                              MouseLeftButtonDown="Track_Down" MouseMove="Track_Move" MouseLeftButtonUp="Track_Up">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="0.0001*"/>
+                                <ColumnDefinition Width="1*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.ColumnSpan="2" Height="4" CornerRadius="2" Background="{DynamicResource Track}" IsHitTestVisible="False"/>
+                            <Border x:Name="MusicFill" Height="4" CornerRadius="2" Background="{DynamicResource Fg}" IsHitTestVisible="False"/>
+                        </Grid>
+                        <Grid Margin="20,122,20,0" VerticalAlignment="Top" Height="14" IsHitTestVisible="False">
+                            <TextBlock x:Name="TimeL" Text="0:00" FontSize="11" Foreground="{DynamicResource FgDim}" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="TimeR" Text="-0:00" FontSize="11" Foreground="{DynamicResource FgDim}" HorizontalAlignment="Right"/>
                         </Grid>
 
-                        <Grid Margin="18,0,18,16" VerticalAlignment="Bottom" Height="18">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="TimeL" Text="0:00" FontSize="11" Foreground="{DynamicResource FgDim}" VerticalAlignment="Center" MinWidth="30"/>
-                            <Grid x:Name="MusicTrack" Grid.Column="1" Margin="10,0" Height="18" Background="Transparent" Cursor="Hand"
-                                  MouseLeftButtonDown="Track_Down" MouseMove="Track_Move" MouseLeftButtonUp="Track_Up">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="0.0001*"/>
-                                    <ColumnDefinition Width="1*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.ColumnSpan="2" Height="5" CornerRadius="2.5" Background="{DynamicResource Track}" IsHitTestVisible="False"/>
-                                <Border x:Name="MusicFill" Height="5" CornerRadius="2.5" Background="{DynamicResource Fg}" IsHitTestVisible="False"/>
-                            </Grid>
-                            <TextBlock x:Name="TimeR" Grid.Column="2" Text="-0:00" FontSize="11" Foreground="{DynamicResource FgDim}" VerticalAlignment="Center" TextAlignment="Right" MinWidth="34"/>
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12">
+                            <Button x:Name="BtnPrevF" Style="{StaticResource IconBtn}" Width="44" Height="44" Content="&#xE892;" Click="Prev_Click"/>
+                            <Button x:Name="BtnPlayF" Style="{StaticResource IconBtn}" Width="52" Height="52" Margin="14,0" Content="&#xE768;" Click="Play_Click"/>
+                            <Button x:Name="BtnNextF" Style="{StaticResource IconBtn}" Width="44" Height="44" Content="&#xE893;" Click="Next_Click"/>
+                        </StackPanel>
                     </Grid>
 
                     <!-- ===== Громкость / Яркость ===== -->

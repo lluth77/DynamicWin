@@ -44,6 +44,7 @@ public partial class App : Application
         Island = new IslandWindow();
         Island.Show();
         Island.Start();
+        AddonManager.Instance.Start();
 
         tray = new Tray(ShowSettings, () => Island?.ToggleUserHidden(), () => Island?.PostTest(), ExitApp);
     }
@@ -60,6 +61,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        try { AddonManager.Instance.Stop(); } catch { }
         try { tray?.Dispose(); } catch { }
         try { Audio?.Dispose(); Bright?.Dispose(); Battery?.Dispose(); Devices?.Dispose(); Toasts?.Dispose(); Downloads?.Dispose(); } catch { }
         try { mutex?.ReleaseMutex(); } catch { }

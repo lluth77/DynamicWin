@@ -1,0 +1,10 @@
+{
+  "name": "Погода (Москва)",
+  "type": "idle-text",
+  "template": "{value:0}°",
+  "source": {
+    "url": "https://api.open-meteo.com/v1/forecast?latitude=55.75&longitude=37.62&current=temperature_2m",
+    "path": "current.temperature_2m",
+    "refreshMinutes": 20
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "addons": [
+    {
+      "id": "clock",
+      "name": "Часы",
+      "description": "Время и дата на пустом островке.",
+      "author": "lluth77",
+      "version": "1.0",
+      "icon": "🕒",
+      "manifest": "clock/addon.json"
+    },
+    {
+      "id": "usd-rub",
+      "name": "Курс доллара",
+      "description": "USD → RUB на пустом островке, обновляется раз в 30 минут.",
+      "author": "lluth77",
+      "version": "1.0",
+      "icon": "💵",
+      "manifest": "usd-rub/addon.json"
+    },
+    {
+      "id": "weather-moscow",
+      "name": "Погода (Москва)",
+      "description": "Температура на пустом островке. Для своего города поменяйте координаты в addon.json.",
+      "author": "lluth77",
+      "version": "1.0",
+      "icon": "⛅",
+      "manifest": "weather-moscow/addon.json"
+    },
+    {
+      "id": "water",
+      "name": "Пить воду",
+      "description": "Напоминание выпить воды раз в час.",
+      "author": "lluth77",
+      "version": "1.0",
+      "icon": "💧",
+      "manifest": "water/addon.json"
+    }
+  ]
+}
