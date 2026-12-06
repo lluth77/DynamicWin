@@ -95,10 +95,13 @@ public sealed class AudioService : IMMNotificationClient, IDisposable
     /// <summary>Мгновенный пиковый уровень выходного звука 0..1.</summary>
     public float GetPeak() { try { return render?.AudioMeterInformation.MasterPeakValue ?? 0f; } catch { return 0f; } }
 
-    /// <summary>Используется ли микрофон приложением (по данным Windows Privacy / CapabilityAccessManager).</summary>
-    public static (bool inUse, string app) MicInUse()
+    /// <summary>Использование микрофона и камеры по данным Windows Privacy / CapabilityAccessManager.</summary>
+    public static (bool inUse, string app) MicInUse() => CapabilityInUse("microphone");
+    public static (bool inUse, string app) CameraInUse() => CapabilityInUse("webcam");
+
+    static (bool inUse, string app) CapabilityInUse(string capability)
     {
-        const string path = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+        string path = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\" + capability;
         try
         {
             using var root = Registry.CurrentUser.OpenSubKey(path);

@@ -24,6 +24,8 @@ public partial class IslandWindow : Window
     readonly List<Card> cards = new();
     int active = -1;
     bool expanded, hovered, fullscreenHidden;
+    DownloadInfo? currentDownload;
+    readonly DispatcherTimer downloadSpinTimer = new() { Interval = TimeSpan.FromMilliseconds(35) };
     bool settingsOpen;
     string idleText = "";
     double idleW;
@@ -92,6 +94,7 @@ public partial class IslandWindow : Window
         topTimer.Tick += (_, _) => TopTick();
         progressTimer.Tick += (_, _) => ProgressTick();
         snowTimer.Tick += (_, _) => SnowTick();
+        downloadSpinTimer.Tick += (_, _) => DownloadRingRotation.Angle = (DownloadRingRotation.Angle + 9) % 360;
 
         SourceInitialized += (_, _) =>
         {
@@ -106,7 +109,7 @@ public partial class IslandWindow : Window
             topTimer.Start();
         };
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => { lastScreen = ""; EnsureWindow(winW, winH); });
-        Closed += (_, _) => { settingsPanel?.Flush(); lifeTimer.Stop(); topTimer.Stop(); StopWave(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); };
+        Closed += (_, _) => { settingsPanel?.Flush(); lifeTimer.Stop(); topTimer.Stop(); StopWave(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); downloadSpinTimer.Stop(); };
     }
 
     // ───────────────────────── настройки / окно ─────────────────────────
@@ -274,7 +277,7 @@ public partial class IslandWindow : Window
         }
         double scale = Native.GetDpiForWindow(hwnd) / 96.0;
         if (scale <= 0) scale = 1;
-        const double padX = 40, padB = 44;
+        const double padX = 120, padB = 44;
         int pw = (int)Math.Ceiling((needW + padX * 2) * scale);
         int ph = (int)Math.Ceiling((S.OffsetY + needH + padB) * scale);
         int x = b.Left + (b.Width - pw) / 2 + (int)Math.Round(S.OffsetX * scale);
@@ -441,7 +444,8 @@ public partial class IslandWindow : Window
 
         bool glow = (vk == VK.MusicC || vk == VK.MusicF) && media?.IsPlaying == true;
         GlowLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(glow ? 1 : 0, Ms(500)));
-        MicDot.BeginAnimation(OpacityProperty, new DoubleAnimation(micShown && (vk == VK.Idle || vk == VK.MusicC) ? 1 : 0, Ms(250)));
+        PrivacyIndicators.BeginAnimation(OpacityProperty, new DoubleAnimation((micShown || cameraShown) && (vk == VK.Idle || vk == VK.MusicC) ? 1 : 0, Ms(180)));
+        DownloadBubble.Margin = new Thickness(Math.Max(186, Island.Width + 16), S.OffsetY, 0, 0);
 
         UpdateTimers();
     }

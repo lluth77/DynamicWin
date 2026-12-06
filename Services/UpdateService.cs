@@ -72,13 +72,34 @@ public static class UpdateService
         string zip = Path.Combine(Path.GetTempPath(), "DynamicIsland-update-" + version + ".zip");
         try
         {
+            await Application.Current.Dispatcher.InvokeAsync(() => App.Island?.ShowUpdateStatus(
+                "Скачивание обновления", "Подготовка загрузки " + version));
+
             using (var response = await Http.GetAsync(asset, HttpCompletionOption.ResponseHeadersRead))
             {
                 response.EnsureSuccessStatusCode();
+                long total = response.Content.Headers.ContentLength ?? -1;
+                long received = 0;
+                byte[] buffer = new byte[128 * 1024];
                 await using var input = await response.Content.ReadAsStreamAsync();
-                await using var output = new FileStream(zip, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 128, true);
-                await input.CopyToAsync(output);
+                await using var output = new FileStream(zip, FileMode.Create, FileAccess.Write, FileShare.None, buffer.Length, true);
+                int read;
+                while ((read = await input.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                {
+                    await output.WriteAsync(buffer, 0, read);
+                    received += read;
+                    string amount = received >= 1024 * 1024
+                        ? $"{received / 1024d / 1024d:0.0} МБ"
+                        : $"{Math.Max(1, received / 1024)} КБ";
+                    string percent = total > 0 ? Math.Clamp(received * 100d / total, 0, 100).ToString("0") + "%" : "";
+                    await Application.Current.Dispatcher.InvokeAsync(() => App.Island?.ShowUpdateStatus(
+                        "Скачивание обновления", "DynamicIsland " + version, amount + (percent.Length > 0 ? " · " + percent : "")));
+                }
             }
+
+            await Application.Current.Dispatcher.InvokeAsync(() => App.Island?.ShowUpdateStatus(
+                "Подготовка установки", "Приложение сейчас закроется и запустится заново."));
+            await Task.Delay(1800);
 
             string helper = Path.Combine(Path.GetTempPath(), "DynamicIsland-Updater-" + version + ".exe");
             using (var archive = ZipFile.OpenRead(zip))

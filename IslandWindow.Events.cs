@@ -15,7 +15,7 @@ public partial class IslandWindow
     public void RefreshMedia(MediaInfo info) => OnMedia(info);
     string lastTrack = "";
     System.Windows.Media.ImageSource? lastCover;
-    bool musicDismissed, firstMedia = true, micShown;
+    bool musicDismissed, firstMedia = true, micShown, cameraShown;
     bool previousPlaying;
     readonly DispatcherTimer micTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
@@ -59,28 +59,61 @@ public partial class IslandWindow
 
     void OnDownload(DownloadInfo? info)
     {
-        if (!S.EnableDownloads || info == null)
+        currentDownload = S.EnableDownloads ? info : null;
+        DownloadBubble.Visibility = currentDownload == null ? Visibility.Collapsed : Visibility.Visible;
+        if (currentDownload == null)
         {
+            downloadSpinTimer.Stop();
             RemoveCard("download");
             return;
         }
 
+        DownloadGlyph.Text = FileGlyph(currentDownload.FileName);
+        if (!downloadSpinTimer.IsEnabled) downloadSpinTimer.Start();
+    }
+
+    static string FileGlyph(string fileName)
+    {
+        string ext = System.IO.Path.GetExtension(fileName).ToLowerInvariant();
+        return ext switch
+        {
+            ".zip" or ".rar" or ".7z" or ".tar" or ".gz" => "ZIP",
+            ".exe" or ".msi" or ".msix" or ".appx" => "EXE",
+            ".pdf" => "PDF",
+            ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".svg" => "IMG",
+            ".mp4" or ".mkv" or ".avi" or ".mov" => "VID",
+            ".mp3" or ".wav" or ".flac" or ".m4a" => "♪",
+            ".doc" or ".docx" or ".txt" or ".rtf" => "DOC",
+            ".xls" or ".xlsx" or ".csv" => "XLS",
+            ".ppt" or ".pptx" => "PPT",
+            _ => "↓"
+        };
+    }
+
+    void DownloadBubble_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        var info = currentDownload;
+        if (info == null) return;
         System.Windows.Media.ImageSource? img = null;
         if (!string.IsNullOrWhiteSpace(info.AppPath)) img = LoadIcon(info.AppPath);
         Post(new Card
         {
-            Key = "download",
-            Kind = CardKind.Download,
-            Title = info.App,
-            Subtitle = info.FileName,
+            Key = "download", Kind = CardKind.Download,
+            Title = info.FileName, Subtitle = "Загружается из " + info.App,
             AppName = info.App,
             RightText = info.Bytes >= 1024 * 1024 ? $"{info.Bytes / 1024d / 1024d:0.0} МБ" : $"{Math.Max(1, info.Bytes / 1024)} КБ",
-            Image = img,
-            Glyph = "↓",
-            GlyphIsText = true,
-            AvatarColor = Palette.Avatar(info.App),
-            Seconds = 0
+            Image = img, Glyph = FileGlyph(info.FileName), GlyphIsText = true,
+            AvatarColor = Palette.Avatar(info.App), Seconds = 0
         });
+    }
+
+    public void ShowUpdateStatus(string title, string subtitle, string rightText = "")
+    {
+        Post(new Card { Key = "update-progress", Kind = CardKind.Notification,
+            Title = title, Subtitle = subtitle, AppName = "DynamicWin",
+            RightText = rightText, Glyph = "↓", GlyphIsText = true,
+            AvatarColor = Palette.Default, Seconds = 0 });
     }
 
     // ───────── музыка ─────────
@@ -204,20 +237,28 @@ public partial class IslandWindow
             return;
         }
         var (inUse, app) = AudioService.MicInUse();
-        if (inUse && !micShown)
-        {
-            micShown = true;
+        var (cameraInUse, cameraApp) = AudioService.CameraInUse();
+        bool changed = inUse != micShown || cameraInUse != cameraShown;
+        micShown = inUse;
+        cameraShown = cameraInUse;
+        MicIndicator.Visibility = micShown ? Visibility.Visible : Visibility.Collapsed;
+        CameraIndicator.Visibility = cameraShown ? Visibility.Visible : Visibility.Collapsed;
+        if (changed) Render();
+
+        if (inUse)
             Post(new Card
             {
                 Key = "micuse", Kind = CardKind.Mic, Title = "Микрофон используется",
                 Subtitle = app, Glyph = "\uE720", Tint = Orange, Seconds = 3.5
             });
-        }
-        else if (!inUse && micShown)
-        {
-            micShown = false;
-            Render();
-        }
+        else RemoveCard("micuse");
+        if (cameraInUse)
+            Post(new Card
+            {
+                Key = "camerause", Kind = CardKind.Mic, Title = "Камера используется",
+                Subtitle = cameraApp, Glyph = "\uE722", Tint = Orange, Seconds = 3.5
+            });
+        else RemoveCard("camerause");
     }
 
     void OnBattery(BatteryEvent e)
