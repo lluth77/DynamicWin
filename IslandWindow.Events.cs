@@ -121,8 +121,33 @@ public partial class IslandWindow
         });
     }
 
-    public void ShowUpdateStatus(string title, string subtitle, string rightText = "")
+    public void ShowUpdateStatus(string title, string subtitle, string rightText = "", double progress = -1)
     {
+        if (title.StartsWith("Ошибка", StringComparison.OrdinalIgnoreCase))
+        {
+            DownloadBubble.Visibility = Visibility.Collapsed;
+            downloadSpinTimer.Stop();
+        }
+        else
+        {
+            DownloadBubble.Visibility = Visibility.Visible;
+            DownloadGlyph.Text = "↓";
+            if (progress >= 0)
+            {
+                downloadSpinTimer.Stop();
+                DownloadRingRotation.Angle = 0;
+                DownloadRing.StrokeDashArray = new DoubleCollection
+                {
+                    Math.Max(0.001, Math.Clamp(progress, 0, 1) * 44), 44
+                };
+            }
+            else
+            {
+                DownloadRing.StrokeDashArray = new DoubleCollection { 1.2, 2.8 };
+                if (!downloadSpinTimer.IsEnabled) downloadSpinTimer.Start();
+            }
+        }
+
         Post(new Card { Key = "update-progress", Kind = CardKind.Notification,
             Title = title, Subtitle = subtitle, AppName = "DynamicWin",
             RightText = rightText, Glyph = "↓", GlyphIsText = true,

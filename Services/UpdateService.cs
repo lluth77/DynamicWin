@@ -93,12 +93,14 @@ public static class UpdateService
                         : $"{Math.Max(1, received / 1024)} КБ";
                     string percent = total > 0 ? Math.Clamp(received * 100d / total, 0, 100).ToString("0") + "%" : "";
                     await Application.Current.Dispatcher.InvokeAsync(() => App.Island?.ShowUpdateStatus(
-                        "Скачивание обновления", "DynamicIsland " + version, amount + (percent.Length > 0 ? " · " + percent : "")));
+                        "Скачивание обновления", "DynamicIsland " + version,
+                        amount + (percent.Length > 0 ? " · " + percent : ""),
+                        total > 0 ? received / (double)total : -1));
                 }
             }
 
             await Application.Current.Dispatcher.InvokeAsync(() => App.Island?.ShowUpdateStatus(
-                "Подготовка установки", "Приложение сейчас закроется и запустится заново."));
+                "Подготовка установки", "Приложение сейчас закроется и запустится заново.", "100%", 1.0));
             await Task.Delay(1800);
 
             string helper = Path.Combine(Path.GetTempPath(), "DynamicIsland-Updater-" + version + ".exe");
