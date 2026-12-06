@@ -857,7 +857,7 @@ public partial class IslandWindow : Window
             default:
                 if (c.Key == "update-available")
                 {
-                    try { Process.Start(new ProcessStartInfo("https://github.com/lluth77/DynamicWin/releases/latest") { UseShellExecute = true }); } catch { }
+                    _ = UpdateService.InstallLatestAsync();
                     RemoveCard(c.Key);
                 }
                 else if (c.Key == "music-mute-prompt") { /* buttons are displayed directly on this card */ }
@@ -911,7 +911,7 @@ public partial class IslandWindow : Window
         if (c.Key == "music-mute-prompt") { RemoveCard(c.Key); return; }
         if (c.Key == "update-available")
         {
-            try { Process.Start(new ProcessStartInfo("https://github.com/lluth77/DynamicWin/releases/latest") { UseShellExecute = true }); } catch { }
+            _ = UpdateService.InstallLatestAsync();
         }
         RemoveCard(c.Key);
     }
