@@ -42,6 +42,8 @@ public partial class IslandWindow : Window
     readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     readonly DispatcherTimer snowTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly List<(Ellipse flake, double fall, double drift)> snowflakes = new();
+    Border? snowCap;
+    double snowDepth;
     readonly Random snowRandom = new();
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Rectangle[] barsC, barsF;
@@ -386,12 +388,12 @@ public partial class IslandWindow : Window
                 break;
             case CardKind.Notification:
                 vk = VK.Info;
-                if (c.Key == "music-mute-prompt") { w = Math.Max(S.ExpandedWidth * 0.92, 340); h = 116; break; }
+                if (c.Key == "music-mute-prompt") { w = Math.Max(S.ExpandedWidth * 0.92, 340); h = 132; break; }
                 switch (S.NotificationStyle)
                 {
-                    case "Compact": w = Math.Max(cw + 140, 310); h = Math.Max(ch + 14, 48); break;
-                    case "Minimal": w = Math.Max(cw + 60, 230); h = ch + 8; break;
-                    default: w = Math.Max(S.ExpandedWidth * 0.92, 340); h = 84; break;
+                    case "Compact": w = Math.Max(cw + 140, 310); h = Math.Max(ch + 28, 68); break;
+                    case "Minimal": w = Math.Max(cw + 60, 230); h = Math.Max(ch + 22, 62); break;
+                    default: w = Math.Max(S.ExpandedWidth * 0.92, 340); h = 92; break;
                 }
                 break;
             default:
@@ -609,19 +611,45 @@ public partial class IslandWindow : Window
     {
         InfoActions.Children.Clear();
         InfoActions.Visibility = Visibility.Collapsed;
-        if (c.Key == "music-mute-prompt")
+        bool musicPrompt = c.Key == "music-mute-prompt";
+        if (musicPrompt)
         {
             InfoActions.Visibility = Visibility.Visible;
             foreach (var choice in new[] { ("10 мин", 10), ("20 мин", 20), ("30 мин", 30), ("1 час", 60) })
             {
-                var btn = new Button { Style = (Style)FindResource("PillBtn"), Content = choice.Item1, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(10, 4, 10, 4) };
-                btn.Click += (_, _) =>
+                var label = new TextBlock
                 {
+                    Text = choice.Item1, FontSize = 11.5, FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                };
+                label.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+                var chip = new Border
+                {
+                    CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1),
+                    Padding = new Thickness(11, 5, 11, 5), MinWidth = 48, Height = 28,
+                    Margin = new Thickness(0, 0, 7, 0), Cursor = System.Windows.Input.Cursors.Hand,
+                    Child = label
+                };
+                chip.SetResourceReference(Border.BackgroundProperty, "TileOn");
+                chip.SetResourceReference(Border.BorderBrushProperty, "Hair");
+                chip.MouseEnter += (_, _) =>
+                {
+                    chip.SetResourceReference(Border.BackgroundProperty, "Accent");
+                    label.SetResourceReference(TextBlock.ForegroundProperty, "AccentText");
+                };
+                chip.MouseLeave += (_, _) =>
+                {
+                    chip.SetResourceReference(Border.BackgroundProperty, "TileOn");
+                    label.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+                };
+                chip.MouseLeftButtonUp += (_, e) =>
+                {
+                    e.Handled = true;
                     S.MusicHiddenUntil = DateTime.Now.AddMinutes(choice.Item2);
                     S.Save();
                     RemoveCard("music"); RemoveCard("music-mute-prompt");
                 };
-                InfoActions.Children.Add(btn);
+                InfoActions.Children.Add(chip);
             }
         }
 
@@ -633,10 +661,12 @@ public partial class IslandWindow : Window
         InfoTitle.Text = minimal && !string.IsNullOrEmpty(c.AppName) ? c.AppName : c.Title;
         string body = c.Subtitle.Length > 160 ? c.Subtitle[..160] + "…" : c.Subtitle;
         InfoBody.Text = body;
-        bool showBody = !string.IsNullOrEmpty(body) && !(c.Kind == CardKind.Notification && S.NotificationStyle != "Banner");
+        bool showBody = !string.IsNullOrEmpty(body);
         InfoBody.Visibility = V(showBody);
         InfoRight.Text = c.RightText;
-        InfoText.Margin = new Thickness(14 + size + 12, 0, string.IsNullOrEmpty(c.RightText) ? 16 : 64, 0);
+        InfoText.Margin = musicPrompt
+            ? new Thickness(14 + size + 12, 0, 16, 44)
+            : new Thickness(14 + size + 12, 0, string.IsNullOrEmpty(c.RightText) ? 16 : 64, 0);
 
         if (c.Image != null)
         {
@@ -790,21 +820,35 @@ public partial class IslandWindow : Window
     {
         SnowCanvas.Children.Clear();
         snowflakes.Clear();
-        for (int i = 0; i < 12; i++)
+        snowDepth = 0;
+
+        snowCap = new Border
         {
-            double size = 1.4 + snowRandom.NextDouble() * 2.8;
+            Height = 0, CornerRadius = new CornerRadius(9, 9, 3, 3),
+            Background = new LinearGradientBrush(
+                Color.FromArgb(245, 255, 255, 255),
+                Color.FromArgb(205, 224, 238, 250), 90),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Opacity = 0.92, IsHitTestVisible = false, Visibility = Visibility.Collapsed
+        };
+        SnowCanvas.Children.Add(snowCap);
+
+        for (int i = 0; i < 14; i++)
+        {
+            double size = 1.5 + snowRandom.NextDouble() * 2.2;
             var dot = new Ellipse
             {
                 Width = size, Height = size,
                 Fill = Brushes.White,
-                Opacity = 0.35 + snowRandom.NextDouble() * 0.55,
+                Opacity = 0.45 + snowRandom.NextDouble() * 0.45,
                 IsHitTestVisible = false
             };
-            snowflakes.Add((dot, 0.7 + snowRandom.NextDouble() * 1.8,
-                (snowRandom.NextDouble() - 0.5) * 0.7));
+            snowflakes.Add((dot, 0.8 + snowRandom.NextDouble() * 1.4,
+                (snowRandom.NextDouble() - 0.5) * 0.45));
             SnowCanvas.Children.Add(dot);
-            Canvas.SetLeft(dot, snowRandom.NextDouble() * 500);
-            Canvas.SetTop(dot, snowRandom.NextDouble() * 150);
+            Canvas.SetLeft(dot, 0);
+            Canvas.SetTop(dot, -20 - snowRandom.NextDouble() * 55);
         }
         UpdateSnow();
     }
@@ -816,23 +860,59 @@ public partial class IslandWindow : Window
         {
             if (!snowTimer.IsEnabled) snowTimer.Start();
         }
-        else snowTimer.Stop();
+        else
+        {
+            snowTimer.Stop();
+            snowDepth = 0;
+            if (snowCap != null) snowCap.Visibility = Visibility.Collapsed;
+        }
     }
 
     void SnowTick()
     {
-        double height = Math.Max(120, SnowCanvas.ActualHeight);
-        double width = Math.Max(300, SnowCanvas.ActualWidth);
+        if (snowCap == null || snowflakes.Count == 0) return;
+
+        Point islandPos;
+        try { islandPos = Island.TranslatePoint(new Point(0, 0), SnowCanvas); }
+        catch { return; }
+
+        double left = islandPos.X;
+        double top = islandPos.Y;
+        double width = Math.Max(120, Island.ActualWidth);
+        double maxDepth = 5.5;
+
         foreach (var item in snowflakes)
         {
             double x = Canvas.GetLeft(item.flake) + item.drift;
             double y = Canvas.GetTop(item.flake) + item.fall;
-            if (y > height + 4) { y = -5; x = snowRandom.NextDouble() * width; }
-            if (x < -4) x = width + 2;
-            if (x > width + 4) x = -2;
+
+            if (x < left - 3 || x > left + width + 3)
+            {
+                x = left + snowRandom.NextDouble() * width;
+                y = top - 25 - snowRandom.NextDouble() * 55;
+            }
+
+            if (y >= top - snowDepth && x >= left + 2 && x <= left + width - 2 && snowDepth < maxDepth)
+            {
+                snowDepth = Math.Min(maxDepth, snowDepth + 0.16);
+                x = left + snowRandom.NextDouble() * width;
+                y = top - 25 - snowRandom.NextDouble() * 55;
+            }
+            else if (y > top + 8)
+            {
+                x = left + snowRandom.NextDouble() * width;
+                y = top - 25 - snowRandom.NextDouble() * 55;
+            }
+
             Canvas.SetLeft(item.flake, x);
             Canvas.SetTop(item.flake, y);
         }
+
+        snowCap.Width = width;
+        snowCap.Height = snowDepth + 1;
+        snowCap.Visibility = snowDepth > 0.15 ? Visibility.Visible : Visibility.Collapsed;
+        Canvas.SetLeft(snowCap, left);
+        Canvas.SetTop(snowCap, top - snowDepth + 1);
     }
 
     void Island_MouseEnter(object sender, MouseEventArgs e) { hovered = true; collapseTimer.Stop(); Render(); }

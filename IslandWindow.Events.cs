@@ -148,7 +148,7 @@ public partial class IslandWindow
     void ShowMusicMutePrompt()
     {
         Post(new Card { Key = "music-mute-prompt", Kind = CardKind.Notification,
-            Title = "Скрывать музыку в островке?", Subtitle = "Трек закрывали 3 раза подряд. Отключить показ на время?",
+            Title = "Скрыть музыку на время?", Subtitle = "Выберите, когда вернуть её в островок.",
             AppName = "Dynamic Island", Glyph = "♫", GlyphIsText = true,
             AvatarColor = Palette.Default, Seconds = 0 });
     }
@@ -157,6 +157,8 @@ public partial class IslandWindow
     {
         var b = new SolidColorBrush(c); b.Freeze();
         Application.Current.Resources["Accent"] = b;
+        var contrast = new SolidColorBrush(Theme.ContrastText(c)); contrast.Freeze();
+        Application.Current.Resources["AccentText"] = contrast;
         GlowStop.Color = Color.FromArgb(0x66, c.R, c.G, c.B);
         GlowStop2.Color = Color.FromArgb(0, c.R, c.G, c.B);
     }

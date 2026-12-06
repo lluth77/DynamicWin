@@ -8,6 +8,12 @@ static class Theme
 {
     static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
+    public static Color ContrastText(Color c)
+    {
+        double luminance = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+        return luminance >= 0.60 ? Colors.Black : Colors.White;
+    }
+
     public static void Apply(AppSettings s)
     {
         var r = Application.Current.Resources;
@@ -19,6 +25,8 @@ static class Theme
         if (s.AccentMode == "Custom")
         { try { accent = (Color)ColorConverter.ConvertFromString(s.CustomAccentHex)!; } catch { } }
         r["Accent"] = Frozen(accent);
+        r["AccentText"] = Frozen(ContrastText(accent));
+        r["ToggleOff"] = Frozen(light ? Color.FromRgb(0xD1, 0xD1, 0xD6) : Color.FromRgb(0x48, 0x48, 0x4A));
         r["IslandBg"] = Frozen(bg);
         r["Fg"] = Frozen(fg);
         r["FgDim"] = Frozen(Color.FromArgb(0x99, fg.R, fg.G, fg.B));

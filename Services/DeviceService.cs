@@ -19,17 +19,17 @@ public sealed class DeviceService : IDisposable
     public void Start()
     {
         Add(() => DeviceInformation.CreateWatcher(
-            BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected)), "\uE702", false);
-        Add(() => DeviceInformation.CreateWatcher(DeviceClass.PortableStorageDevice), "\uE88E", false);
-        Add(() => DeviceInformation.CreateWatcher(DeviceClass.VideoCapture), "\uE714", false);
+            BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected)), "\uE702", false, "Bluetooth");
+        Add(() => DeviceInformation.CreateWatcher(DeviceClass.PortableStorageDevice), "\uE88E", false, "Накопитель");
+        Add(() => DeviceInformation.CreateWatcher(DeviceClass.VideoCapture), "\uE714", false, "Камера");
         // USB HID-ресиверы, включая часть беспроводных устройств 2,4 ГГц.
-        Add(() => DeviceInformation.CreateWatcher("System.Devices.InterfaceClassGuid:=\"{4D1E55B2-F16F-11CF-88CB-001111000030}\""), "\uE88E", true);
+        Add(() => DeviceInformation.CreateWatcher("System.Devices.InterfaceClassGuid:=\"{4D1E55B2-F16F-11CF-88CB-001111000030}\""), "\uE88E", true, "USB-ресивер");
         Add(() => DeviceInformation.CreateWatcher(
             "System.Devices.InterfaceClassGuid:=\"{A5DCBF10-6530-11D2-901F-00C04FB951ED}\" AND System.Devices.InterfaceEnabled:=System.StructuredQueryType.Boolean#True"),
-            "\uE88E", true);
+            "\uE88E", true, "USB");
     }
 
-    void Add(Func<DeviceWatcher> make, string glyph, bool usb)
+    void Add(Func<DeviceWatcher> make, string glyph, bool usb, string type)
     {
         try
         {
@@ -40,13 +40,13 @@ public sealed class DeviceService : IDisposable
             {
                 string n = Clean(i.Name, usb);
                 lock (names) names[i.Id] = n;
-                if (ready) Fire(n, true, glyph);
+                if (ready) Fire(type + ": " + n, true, glyph);
             };
             w.Removed += (_, u) =>
             {
                 string? n;
                 lock (names) { names.TryGetValue(u.Id, out n); names.Remove(u.Id); }
-                if (ready && n != null) Fire(n, false, glyph);
+                if (ready && n != null) Fire(type + ": " + n, false, glyph);
             };
             w.Updated += (_, _) => { };
             w.EnumerationCompleted += (_, _) => ready = true;
