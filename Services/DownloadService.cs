@@ -12,7 +12,7 @@ namespace DynamicIsland;
 public sealed record DownloadInfo(
     string App, string FileName, string? AppPath, long Bytes,
     bool Completed = false, string? Path = null, long BytesPerSecond = 0,
-    long? TotalBytes = null);
+    long? TotalBytes = null, string? SourceUrl = null);
 
 /// <summary>
 /// Watches common user download destinations. Windows has no universal API that
@@ -224,7 +224,7 @@ public sealed class DownloadService : IDisposable
                     using var connection = new SqliteConnection(cs.ToString());
                     connection.Open();
                     using var command = connection.CreateCommand();
-                    command.CommandText = "SELECT target_path, total_bytes, received_bytes FROM downloads WHERE state = 0 ORDER BY start_time DESC LIMIT 20";
+                    command.CommandText = "SELECT target_path, total_bytes, received_bytes, tab_url, site_url FROM downloads WHERE state = 0 ORDER BY start_time DESC LIMIT 20";
                     using var reader = command.ExecuteReader();
                     while (reader.Read())
                     {
@@ -232,6 +232,7 @@ public sealed class DownloadService : IDisposable
                         if (string.IsNullOrWhiteSpace(target)) continue;
                         long total = reader.IsDBNull(1) ? -1 : reader.GetInt64(1);
                         long bytes = reader.IsDBNull(2) ? 0 : Math.Max(0, reader.GetInt64(2));
+                        string sourceUrl = !reader.IsDBNull(3) ? reader.GetString(3) : (!reader.IsDBNull(4) ? reader.GetString(4) : "");
                         string key = NormalizePath(target);
                         if (key.Length == 0) continue;
                         string speedKey = browser.name + "|" + key;
@@ -244,7 +245,7 @@ public sealed class DownloadService : IDisposable
                         browserPrevious[speedKey] = (bytes, now);
                         liveKeys.Add(speedKey);
                         result.Add(new DownloadInfo(browser.name, Path.GetFileName(target), GetProcessPath(browser.process),
-                            bytes, false, key, rate, total > 0 ? total : null));
+                            bytes, false, key, rate, total > 0 ? total : null, sourceUrl));
                     }
                 }
                 catch (Exception ex) { Log.Write("browser download history (" + browser.name + "): " + ex.Message); }

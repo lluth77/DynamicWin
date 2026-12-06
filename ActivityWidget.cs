@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -204,6 +205,10 @@ public sealed class ActivityWindow : Window
             stack.Children.Add(Text(d.FileName, 12, true));
             var app = Muted(d.App + "  ·  " + FormatBytes(d.Bytes));
             stack.Children.Add(app);
+            if (!string.IsNullOrWhiteSpace(d.SourceUrl) && Uri.TryCreate(d.SourceUrl, UriKind.Absolute, out var sourceUri))
+                stack.Children.Add(Muted("Источник: " + sourceUri.Host));
+            if (!string.IsNullOrWhiteSpace(d.Path))
+                stack.Children.Add(Muted("Папка: " + (Path.GetDirectoryName(d.Path) ?? d.Path)));
             var rate = d.BytesPerSecond > 0 ? FormatBytes(d.BytesPerSecond) + "/с" : "Скорость измеряется…";
             stack.Children.Add(Muted(rate + (d.TotalBytes.HasValue ? "  ·  " + (100.0 * d.Bytes / Math.Max(1, d.TotalBytes.Value)).ToString("0") + "%" : "  ·  размер целиком неизвестен")));
             if (d.TotalBytes.HasValue && d.BytesPerSecond > 0 && d.TotalBytes.Value > d.Bytes)
