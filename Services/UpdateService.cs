@@ -1,7 +1,9 @@
 using System;
-using System.Reflection;
+using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
@@ -12,9 +14,12 @@ public sealed record UpdateCheckResult(bool Available, string Version, string Ur
 
 public static class UpdateService
 {
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
+    static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    static string latestAssetUrl = "";
+    static string latestVersion = "";
     static UpdateService() { Http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("DynamicWin", "1.0")); }
     public static string CurrentVersion => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.1.0";
+
     public static async Task<UpdateCheckResult> CheckAsync(bool force = false)
     {
         try
@@ -28,14 +33,69 @@ public static class UpdateService
             string tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
             string url = doc.RootElement.TryGetProperty("html_url", out var u) ? u.GetString() ?? "https://github.com/lluth77/DynamicWin/releases" : "https://github.com/lluth77/DynamicWin/releases";
             string latest = tag.TrimStart('v', 'V');
+            latestAssetUrl = "";
+            if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                foreach (var asset in assets.EnumerateArray())
+                    if (asset.TryGetProperty("name", out var n) && n.GetString() == "DynamicIsland-Windows-x64.zip"
+                        && asset.TryGetProperty("browser_download_url", out var a))
+                        latestAssetUrl = a.GetString() ?? "";
             s.LastUpdateCheckUtc = DateTime.UtcNow; s.Save();
             bool newer = Version.TryParse(latest, out var remote) && Version.TryParse(CurrentVersion, out var current) && remote > current;
+            latestVersion = newer ? latest : "";
             if (newer && App.Island != null)
                 Application.Current.Dispatcher.Invoke(() => App.Island.Post(new Card { Key = "update-available", Kind = CardKind.Notification,
-                    Title = "Доступно обновление", Subtitle = "Нажмите на уведомление, чтобы открыть страницу релиза.",
+                    Title = "Доступно обновление", Subtitle = "Нажмите, чтобы скачать и установить " + latest,
                     AppName = "DynamicWin", Glyph = "↑", GlyphIsText = true, Seconds = 0 }));
-            return new(newer, latest, url, newer ? "Найдено обновление." : "Установлена актуальная версия.");
+            return new(newer, latest, url, newer ? (latestAssetUrl.Length > 0 ? "Найдено обновление." : "Релиз найден, но ZIP не прикреплён.") : "Установлена актуальная версия.");
         }
         catch (Exception ex) { Log.Write("update check: " + ex.Message); return new(false, CurrentVersion, "", "Не удалось проверить обновления. Проверьте подключение."); }
+    }
+
+    public static async Task InstallLatestAsync()
+    {
+        string asset = latestAssetUrl;
+        string version = latestVersion;
+        if (string.IsNullOrWhiteSpace(asset) || string.IsNullOrWhiteSpace(version))
+        {
+            var result = await CheckAsync(true);
+            asset = latestAssetUrl; version = latestVersion;
+            if (!result.Available || string.IsNullOrWhiteSpace(asset))
+            {
+                MessageBox.Show("Не удалось получить ZIP обновления. Откройте страницу релиза и проверьте наличие архива.", "DynamicIsland", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+
+        string baseDir = AppContext.BaseDirectory;
+        string helper = Path.Combine(baseDir, "DynamicIsland-Updater.exe");
+        if (!File.Exists(helper))
+        {
+            MessageBox.Show("В этой версии нет компонента установки обновлений. Скачайте свежий архив с GitHub Releases.", "DynamicIsland", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        string zip = Path.Combine(Path.GetTempPath(), "DynamicIsland-update-" + version + ".zip");
+        try
+        {
+            using (var response = await Http.GetAsync(asset, HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+                await using var input = await response.Content.ReadAsStreamAsync();
+                await using var output = new FileStream(zip, FileMode.Create, FileAccess.Write, FileShare.None, 1024 * 128, true);
+                await input.CopyToAsync(output);
+            }
+
+            var start = new ProcessStartInfo(helper) { UseShellExecute = false, WorkingDirectory = baseDir };
+            start.ArgumentList.Add(zip);
+            start.ArgumentList.Add(baseDir);
+            start.ArgumentList.Add(Environment.ProcessId.ToString());
+            Process.Start(start);
+            Application.Current.Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown()));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("update install: " + ex);
+            MessageBox.Show("Не удалось установить обновление: " + ex.Message, "DynamicIsland", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }
