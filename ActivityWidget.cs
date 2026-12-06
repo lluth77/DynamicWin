@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -227,7 +228,7 @@ public sealed class ActivityWindow : Window
             previousCpu = now;
             double elapsed = Math.Max(.1, cpuClock.Elapsed.TotalSeconds);
             cpuClock.Restart();
-            double percent = Math.Clamp((now - old) / elapsed, 0, 100);
+            double percent = Math.Clamp((now - old) / (elapsed * 10_000_000.0 * Environment.ProcessorCount) * 100.0, 0, 100);
             cpu.Text = percent.ToString("0") + "%";
             var m = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
             ram.Text = GlobalMemoryStatusEx(ref m) ? m.dwMemoryLoad + "%" : "Недоступно";
