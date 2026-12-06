@@ -59,6 +59,19 @@ public partial class IslandWindow
 
     void OnDownload(DownloadInfo? info)
     {
+        if (info?.Completed == true && S.EnableDownloads)
+        {
+            currentDownload = null;
+            DownloadBubble.Visibility = Visibility.Collapsed;
+            downloadSpinTimer.Stop();
+            Post(new Card { Key = "download-complete:" + Guid.NewGuid(), Kind = CardKind.Notification,
+                Title = "Загрузка завершена", Subtitle = info.FileName, AppName = info.App,
+                Image = !string.IsNullOrWhiteSpace(info.AppPath) ? LoadIcon(info.AppPath) : null,
+                Glyph = FileGlyph(info.FileName), GlyphIsText = true,
+                AvatarColor = Palette.Avatar(info.App), Seconds = 4.5 });
+            return;
+        }
+
         currentDownload = S.EnableDownloads ? info : null;
         DownloadBubble.Visibility = currentDownload == null ? Visibility.Collapsed : Visibility.Visible;
         if (currentDownload == null)
@@ -231,34 +244,30 @@ public partial class IslandWindow
             S.MusicHiddenUntil = DateTime.MinValue; S.Save();
             if (media != null && media.HasSession) OnMedia(media);
         }
-        if (!S.EnableMic)
-        {
-            if (micShown) { micShown = false; Render(); }
-            return;
-        }
-        var (inUse, app) = AudioService.MicInUse();
-        var (cameraInUse, cameraApp) = AudioService.CameraInUse();
-        bool changed = inUse != micShown || cameraInUse != cameraShown;
-        micShown = inUse;
+        var (micInUse, micApp) = S.EnableMic ? AudioService.MicInUse() : (false, "");
+        var (cameraInUse, cameraApp) = S.EnableCamera ? AudioService.CameraInUse() : (false, "");
+        bool micChanged = micInUse != micShown;
+        bool cameraChanged = cameraInUse != cameraShown;
+        micShown = micInUse;
         cameraShown = cameraInUse;
         MicIndicator.Visibility = micShown ? Visibility.Visible : Visibility.Collapsed;
         CameraIndicator.Visibility = cameraShown ? Visibility.Visible : Visibility.Collapsed;
-        if (changed) Render();
+        if (micChanged || cameraChanged) Render();
 
-        if (inUse)
+        if (micChanged && micInUse)
             Post(new Card
             {
                 Key = "micuse", Kind = CardKind.Mic, Title = "Микрофон используется",
-                Subtitle = app, Glyph = "\uE720", Tint = Orange, Seconds = 3.5
+                Subtitle = micApp, Glyph = "\uE720", Tint = Orange, Seconds = 3.5
             });
-        else RemoveCard("micuse");
-        if (cameraInUse)
+        else if (!micInUse) RemoveCard("micuse");
+        if (cameraChanged && cameraInUse)
             Post(new Card
             {
                 Key = "camerause", Kind = CardKind.Mic, Title = "Камера используется",
                 Subtitle = cameraApp, Glyph = "\uE722", Tint = Orange, Seconds = 3.5
             });
-        else RemoveCard("camerause");
+        else if (!cameraInUse) RemoveCard("camerause");
     }
 
     void OnBattery(BatteryEvent e)

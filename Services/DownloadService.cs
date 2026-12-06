@@ -6,7 +6,7 @@ using System.Threading;
 
 namespace DynamicIsland;
 
-public sealed record DownloadInfo(string App, string FileName, string? AppPath, long Bytes);
+public sealed record DownloadInfo(string App, string FileName, string? AppPath, long Bytes, bool Completed = false);
 
 /// <summary>
 /// Detects common in-progress browser downloads in the user's Downloads folder.
@@ -49,7 +49,23 @@ public sealed class DownloadService : IDisposable
 
             if (file == null)
             {
-                if (activePath != null) { activePath = null; lastBytes = -1; Publish(null); }
+                if (activePath != null)
+                {
+                    string previous = activePath;
+                    activePath = null; lastBytes = -1;
+                    string completedPath = previous;
+                    foreach (var suffix in new[] { ".crdownload", ".part", ".download" })
+                        if (completedPath.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                        { completedPath = completedPath[..^suffix.Length]; break; }
+                    if (File.Exists(completedPath))
+                    {
+                        var browser = FindBrowser();
+                        long completedBytes = 0;
+                        try { completedBytes = new FileInfo(completedPath).Length; } catch { }
+                        Publish(new DownloadInfo(browser.name, Path.GetFileName(completedPath), browser.path, completedBytes, true));
+                    }
+                    else Publish(null);
+                }
                 return;
             }
 

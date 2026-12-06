@@ -173,6 +173,7 @@ public sealed class SettingsPanel
         Tile(grid, "\uE767", "Громкость", S.EnableVolume, v => S.EnableVolume = v);
         Tile(grid, "\uE706", "Яркость", S.EnableBrightness, v => S.EnableBrightness = v);
         Tile(grid, "\uE720", "Микрофон", S.EnableMic, v => S.EnableMic = v);
+        Tile(grid, "\uE722", "Камера", S.EnableCamera, v => S.EnableCamera = v);
         Tile(grid, "\uE896", "Скачивания", S.EnableDownloads, v => S.EnableDownloads = v);
         root.Children.Add(grid);
     }

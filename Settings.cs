@@ -14,6 +14,7 @@ public sealed class AppSettings
     public bool EnableVolume { get; set; } = true;
     public bool EnableBrightness { get; set; } = true;
     public bool EnableMic { get; set; } = true;
+    public bool EnableCamera { get; set; } = true;
     public bool EnableSnow { get; set; } = false;
     public bool EnableDownloads { get; set; } = true;
     public bool ShowMusicInIsland { get; set; } = true;

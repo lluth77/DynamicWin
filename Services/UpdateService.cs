@@ -119,6 +119,12 @@ public static class UpdateService
         catch (Exception ex)
         {
             Log.Write("update install: " + ex);
+            try
+            {
+                await Application.Current.Dispatcher.InvokeAsync(() => App.Island?.ShowUpdateStatus(
+                    "Ошибка обновления", "Старая версия приложения осталась запущенной."));
+            }
+            catch { }
             MessageBox.Show("Не удалось установить обновление: " + ex.Message, "DynamicIsland", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
