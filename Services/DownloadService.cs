@@ -6,6 +6,7 @@ using System.Linq;
 using Microsoft.Data.Sqlite;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace DynamicIsland;
 
@@ -25,6 +26,7 @@ public sealed class DownloadService : IDisposable
     readonly Dictionary<string, (long bytes, DateTime time)> browserPrevious = new(StringComparer.OrdinalIgnoreCase);
     DateTime lastBrowserScan = DateTime.MinValue;
     List<DownloadInfo> browserCache = new();
+    IReadOnlyList<DownloadInfo> lastSnapshot = Array.Empty<DownloadInfo>();
     readonly List<FileSystemWatcher> watchers = new();
     readonly object gate = new();
     Timer? timer;
@@ -68,7 +70,8 @@ public sealed class DownloadService : IDisposable
     public event Action<DownloadInfo?>? Changed;
     public event Action<IReadOnlyList<DownloadInfo>>? SnapshotChanged;
 
-    public IReadOnlyList<DownloadInfo> GetActiveDownloads() => ScanSnapshot(false);
+    // UI callers only receive the latest published snapshot; never scan disks or SQLite on the UI thread.
+    public IReadOnlyList<DownloadInfo> GetActiveDownloads() => Volatile.Read(ref lastSnapshot);
 
     public void Start()
     {
@@ -92,19 +95,20 @@ public sealed class DownloadService : IDisposable
             catch (Exception ex) { Log.Write("download watcher init '" + folder + "': " + ex.Message); }
         }
         Log.Write("download monitor started: " + string.Join("; ", folders));
-        Scan();
-        timer = new Timer(_ => Scan(), null, 1000, 1000);
+        // The first scan is deliberately off the UI thread so opening the island stays responsive.
+        _ = Task.Run(Scan);
+        timer = new Timer(_ => Scan(), null, 350, 750);
     }
 
     IReadOnlyList<DownloadInfo> ScanSnapshot(bool publish)
     {
         if (Interlocked.Exchange(ref busy, 1) != 0)
-            return Array.Empty<DownloadInfo>();
+            return Volatile.Read(ref lastSnapshot);
         var now = DateTime.UtcNow;
         try
         {
             var found = new List<DownloadInfo>();
-            if ((now - lastBrowserScan).TotalSeconds >= 2)
+            if ((now - lastBrowserScan).TotalSeconds >= 0.8)
             {
                 browserCache = ReadBrowserDownloads(now);
                 lastBrowserScan = now;
@@ -153,6 +157,7 @@ public sealed class DownloadService : IDisposable
                 try { return File.GetLastWriteTimeUtc(x.Path!); } catch { return DateTime.MinValue; }
             }).Take(12).ToList();
 
+            Volatile.Write(ref lastSnapshot, ordered);
             if (publish)
             {
                 SnapshotChanged?.Invoke(ordered);
@@ -219,7 +224,8 @@ public sealed class DownloadService : IDisposable
                         DataSource = history,
                         Mode = SqliteOpenMode.ReadOnly,
                         Cache = SqliteCacheMode.Shared,
-                        Pooling = false
+                        Pooling = false,
+                        DefaultTimeout = 1
                     };
                     using var connection = new SqliteConnection(cs.ToString());
                     connection.Open();
@@ -279,9 +285,13 @@ public sealed class DownloadService : IDisposable
             ".filepart" or ".!ut" => new[] { ("IDMan", "Internet Download Manager"), ("qbittorrent", "qBittorrent") },
             _ => Array.Empty<(string, string)>()
         };
+        // Prefer a running matching process only as a fallback; the Chromium History
+        // database supplies the exact browser and source URL whenever available.
         foreach (var c in candidates)
         {
-            foreach (var p in Process.GetProcessesByName(c.Item1))
+            var processes = Process.GetProcessesByName(c.Item1);
+            if (processes.Length == 0) continue;
+            foreach (var p in processes)
             {
                 try { return (c.Item2, p.MainModule?.FileName); }
                 catch { return (c.Item2, null); }
