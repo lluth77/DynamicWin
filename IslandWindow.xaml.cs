@@ -204,6 +204,7 @@ public partial class IslandWindow : Window
         Log.Write("UpdateVisibility: visible=" + vis + " userHidden=" + UserHidden + " fullscreenHidden=" + fullscreenHidden);
         if (vis && !IsVisible) { Visibility = Visibility.Visible; EnsureWindow(winW, winH); }
         else if (!vis && IsVisible) Visibility = Visibility.Hidden;
+        UpdateActivityWindow();
         UpdateTimers();
     }
 

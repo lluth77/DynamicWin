@@ -88,6 +88,7 @@ public sealed class ActivityWindow : Window
         Content = shell;
 
         previousCpu = GetCpuTimes();
+        try { SetDownloads(App.Downloads?.GetActiveDownloads() ?? Array.Empty<DownloadInfo>()); } catch { }
         timer.Tick += (_, _) => Refresh();
         Loaded += (_, _) => { Refresh(); timer.Start(); };
         IsVisibleChanged += (_, _) => { if (IsVisible) { timer.Start(); Refresh(); } else timer.Stop(); };
