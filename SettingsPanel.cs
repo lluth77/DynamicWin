@@ -183,6 +183,11 @@ public sealed class SettingsPanel
     void PageLook()
     {
         Section("Оформление");
+        Segment("Цвет акцента", new[] { "По обложке", "Свой цвет" }, S.AccentMode == "Custom" ? 1 : 0, i => { S.AccentMode = i == 1 ? "Custom" : "Album"; });
+        var hexRow = new TextBox { Text = S.CustomAccentHex, Width = 100, Margin = new Thickness(12, 4, 0, 8), MaxLength = 7, Foreground = Brushes.White, Background = Hex("#252528"), BorderBrush = Hex("#45454A"), Padding = new Thickness(8, 5) };
+        hexRow.ToolTip = "Цвет HEX, например #64D2FF";
+        hexRow.LostFocus += (_, _) => { S.CustomAccentHex = hexRow.Text; Changed(); };
+        root.Children.Add(hexRow);
         Segment("Тема", new[] { "Тёмная", "Светлая" }, S.LightTheme ? 1 : 0, i => S.LightTheme = i == 1);
         Segment("Стиль уведомлений", new[] { "Баннер", "Компактный", "Минимальный" },
             S.NotificationStyle switch { "Compact" => 1, "Minimal" => 2, _ => 0 },
@@ -343,6 +348,11 @@ public sealed class SettingsPanel
     void PageMore()
     {
         Label("Действия");
+        Label("Версия приложения: v" + UpdateService.CurrentVersion);
+        var check = new Button { Style = Res("PillBtn"), Content = "Проверить обновления", Tag = Hex("#4C5BD4"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 0, 8) };
+        check.Click += async (_, _) => { check.IsEnabled = false; check.Content = "Проверка…"; var result = await UpdateService.CheckAsync(true); check.Content = result.Available ? "Обновление v" + result.Version + " найдено" : result.Message; check.IsEnabled = true; };
+        root.Children.Add(check);
+        Toggle("Показывать музыку в островке", "Можно снова включить здесь", S.ShowMusicInIsland, v => { S.ShowMusicInIsland = v; if (v) S.MusicHiddenUntil = DateTime.MinValue; else App.Island?.RemoveCard("music"); });
         var grid = new UniformGrid { Columns = 3 };
         ActionTile(grid, "\uE7E7", "Проверить уведомление", () =>
         {

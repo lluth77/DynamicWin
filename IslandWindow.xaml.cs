@@ -39,7 +39,7 @@ public partial class IslandWindow : Window
     readonly DispatcherTimer lifeTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     readonly DispatcherTimer collapseTimer = new() { Interval = TimeSpan.FromSeconds(1.8) };
     readonly DispatcherTimer topTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     readonly DispatcherTimer snowTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly List<(Ellipse flake, double fall, double drift)> snowflakes = new();
     readonly Random snowRandom = new();
@@ -112,6 +112,12 @@ public partial class IslandWindow : Window
     public void ApplySettings()
     {
         Theme.Apply(S);
+        if (media != null)
+        {
+            if (S.AccentMode == "Custom") ApplyAccent(ParseAccent(S.CustomAccentHex));
+            else if (!media.IsPlaying) ApplyAccent(Colors.Gray);
+            else if (media.Cover != null) ApplyAccent(Palette.Dominant(media.Cover));
+        }
         Island.Margin = new Thickness(0, S.OffsetY, 0, 0);
         if (!S.EnableMusic) RemoveCard("music");
         UpdateSnow();
@@ -382,6 +388,7 @@ public partial class IslandWindow : Window
                 break;
             case CardKind.Notification:
                 vk = VK.Info;
+                if (c.Key == "music-mute-prompt") { w = Math.Max(S.ExpandedWidth * 0.92, 340); h = 116; break; }
                 switch (S.NotificationStyle)
                 {
                     case "Compact": w = Math.Max(cw + 140, 310); h = Math.Max(ch + 14, 48); break;
@@ -602,6 +609,24 @@ public partial class IslandWindow : Window
 
     void ApplyInfo(Card c, double h)
     {
+        InfoActions.Children.Clear();
+        InfoActions.Visibility = Visibility.Collapsed;
+        if (c.Key == "music-mute-prompt")
+        {
+            InfoActions.Visibility = Visibility.Visible;
+            foreach (var choice in new[] { ("10 мин", 10), ("20 мин", 20), ("30 мин", 30), ("1 час", 60) })
+            {
+                var btn = new Button { Style = (Style)FindResource("PillBtn"), Content = choice.Item1, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(10, 4, 10, 4) };
+                btn.Click += (_, _) =>
+                {
+                    S.MusicHiddenUntil = DateTime.Now.AddMinutes(choice.Item2);
+                    S.Save();
+                    RemoveCard("music"); RemoveCard("music-mute-prompt");
+                };
+                InfoActions.Children.Add(btn);
+            }
+        }
+
         double size = h < 44 ? 26 : 34;
         InfoIconBox.Width = InfoIconBox.Height = size;
         InfoIconBox.CornerRadius = new CornerRadius(size * 0.3);
@@ -831,7 +856,15 @@ public partial class IslandWindow : Window
         {
             case CardKind.Music: expanded = !expanded; Render(); break;
             case CardKind.Mic when c.Key == "micmute": App.Audio.ToggleMic(); break;
-            default: RemoveCard(c.Key); break;
+            default:
+                if (c.Key == "update-available")
+                {
+                    try { Process.Start(new ProcessStartInfo("https://github.com/lluth77/DynamicWin/releases/latest") { UseShellExecute = true }); } catch { }
+                    RemoveCard(c.Key);
+                }
+                else if (c.Key == "music-mute-prompt") { /* buttons are displayed directly on this card */ }
+                else RemoveCard(c.Key);
+                break;
         }
     }
 
@@ -862,7 +895,26 @@ public partial class IslandWindow : Window
     {
         var c = Active;
         if (c == null) return;
-        if (c.Kind == CardKind.Music) musicDismissed = true;
+        if (c.Kind == CardKind.Music)
+        {
+            musicDismissed = true;
+            var now = DateTime.Now;
+            if (S.MusicDismissWindowStart == DateTime.MinValue || now - S.MusicDismissWindowStart > TimeSpan.FromMinutes(10))
+            { S.MusicDismissWindowStart = now; S.MusicDismissCount = 0; }
+            S.MusicDismissCount++;
+            if (S.MusicDismissCount >= 3)
+            {
+                S.MusicDismissCount = 0;
+                S.MusicDismissWindowStart = DateTime.MinValue;
+                ShowMusicMutePrompt();
+            }
+            S.Save();
+        }
+        if (c.Key == "music-mute-prompt") { RemoveCard(c.Key); return; }
+        if (c.Key == "update-available")
+        {
+            try { Process.Start(new ProcessStartInfo("https://github.com/lluth77/DynamicWin/releases/latest") { UseShellExecute = true }); } catch { }
+        }
         RemoveCard(c.Key);
     }
 

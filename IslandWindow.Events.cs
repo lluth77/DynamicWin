@@ -14,6 +14,7 @@ public partial class IslandWindow
     string lastTrack = "";
     System.Windows.Media.ImageSource? lastCover;
     bool musicDismissed, firstMedia = true, micShown;
+    bool previousPlaying;
     readonly DispatcherTimer micTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     static SolidColorBrush MakeBrush(byte r, byte g, byte b)
@@ -88,7 +89,7 @@ public partial class IslandWindow
         bool wasFirst = firstMedia;
         firstMedia = false;
 
-        if (!S.EnableMusic || !m.HasSession)
+        if (!S.EnableMusic || !S.ShowMusicInIsland || DateTime.Now < S.MusicHiddenUntil || !m.HasSession)
         {
             lastTrack = ""; musicDismissed = false; lastMediaSig = "";
             RemoveCard("music");
@@ -97,13 +98,17 @@ public partial class IslandWindow
 
         string track = m.Title + "|" + m.Artist;
         bool changed = track != lastTrack;
-        if (changed) { lastTrack = track; musicDismissed = false; }
-        if (m.Cover != null && !ReferenceEquals(m.Cover, lastCover))
+        bool playStateChanged = m.IsPlaying != previousPlaying;
+        previousPlaying = m.IsPlaying;
+        if (changed || (playStateChanged && m.IsPlaying)) { lastTrack = track; musicDismissed = false; }
+        if (S.AccentMode == "Custom") ApplyAccent(ParseAccent(S.CustomAccentHex));
+        else if (!m.IsPlaying) ApplyAccent(Colors.Gray);
+        else if (m.Cover != null && !ReferenceEquals(m.Cover, lastCover))
         {
             lastCover = m.Cover;
             ApplyAccent(Palette.Dominant(m.Cover));
         }
-        else if (m.Cover == null && changed) { lastCover = null; ApplyAccent(Palette.Default); }
+        else if (S.AccentMode != "Custom" && m.IsPlaying && m.Cover == null && changed) { lastCover = null; ApplyAccent(Palette.Default); }
 
         if (musicDismissed) return;
 
@@ -127,6 +132,20 @@ public partial class IslandWindow
             Render();
             StartCollapse(1.2);
         }
+    }
+
+    static Color ParseAccent(string hex)
+    {
+        try { return (Color)ColorConverter.ConvertFromString(hex)!; }
+        catch { return Palette.Default; }
+    }
+
+    void ShowMusicMutePrompt()
+    {
+        Post(new Card { Key = "music-mute-prompt", Kind = CardKind.Notification,
+            Title = "Скрывать музыку в островке?", Subtitle = "Трек закрывали 3 раза подряд. Отключить показ на время?",
+            AppName = "Dynamic Island", Glyph = "♫", GlyphIsText = true,
+            AvatarColor = Palette.Default, Seconds = 0 });
     }
 
     void ApplyAccent(Color c)
@@ -167,6 +186,11 @@ public partial class IslandWindow
 
     void MicTick()
     {
+        if (S.MusicHiddenUntil != DateTime.MinValue && DateTime.Now >= S.MusicHiddenUntil)
+        {
+            S.MusicHiddenUntil = DateTime.MinValue; S.Save();
+            if (media != null && media.HasSession) OnMedia(media);
+        }
         if (!S.EnableMic)
         {
             if (micShown) { micShown = false; Render(); }

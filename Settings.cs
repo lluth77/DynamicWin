@@ -16,6 +16,13 @@ public sealed class AppSettings
     public bool EnableMic { get; set; } = true;
     public bool EnableSnow { get; set; } = false;
     public bool EnableDownloads { get; set; } = true;
+    public bool ShowMusicInIsland { get; set; } = true;
+    public int MusicDismissCount { get; set; } = 0;
+    public DateTime MusicDismissWindowStart { get; set; } = DateTime.MinValue;
+    public DateTime MusicHiddenUntil { get; set; } = DateTime.MinValue;
+    public string AccentMode { get; set; } = "Album"; // Album | Custom
+    public string CustomAccentHex { get; set; } = "#64D2FF";
+    public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
 
     // Положение и размер
     public int MonitorIndex { get; set; } = -1;          // -1 = основной
@@ -78,5 +85,8 @@ public sealed class AppSettings
         OffsetX = Math.Clamp(OffsetX, -1500, 1500);
         NotificationSeconds = Math.Clamp(NotificationSeconds, 2, 20);
         if (NotificationStyle is not ("Banner" or "Compact" or "Minimal")) NotificationStyle = "Banner";
+        if (AccentMode is not ("Album" or "Custom")) AccentMode = "Album";
+        if (string.IsNullOrWhiteSpace(CustomAccentHex) || CustomAccentHex.Length != 7 || CustomAccentHex[0] != '#') CustomAccentHex = "#64D2FF";
+        MusicDismissCount = Math.Clamp(MusicDismissCount, 0, 3);
     }
 }

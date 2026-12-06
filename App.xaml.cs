@@ -45,6 +45,7 @@ public partial class App : Application
         Island.Show();
         Island.Start();
         AddonManager.Instance.Start();
+        _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(8)); await UpdateService.CheckAsync(false); });
 
         tray = new Tray(ShowSettings, () => Island?.ToggleUserHidden(), () => Island?.PostTest(), ExitApp);
     }

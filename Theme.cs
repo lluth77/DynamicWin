@@ -15,6 +15,10 @@ static class Theme
         byte a = (byte)(Math.Clamp(s.BackgroundOpacity, 0.4, 1.0) * 255);
         Color bg = light ? Color.FromArgb(a, 0xF2, 0xF2, 0xF7) : Color.FromArgb(a, 0, 0, 0);
         Color fg = light ? Color.FromRgb(0x14, 0x14, 0x18) : Colors.White;
+        Color accent = Palette.Default;
+        if (s.AccentMode == "Custom")
+        { try { accent = (Color)ColorConverter.ConvertFromString(s.CustomAccentHex)!; } catch { } }
+        r["Accent"] = Frozen(accent);
         r["IslandBg"] = Frozen(bg);
         r["Fg"] = Frozen(fg);
         r["FgDim"] = Frozen(Color.FromArgb(0x99, fg.R, fg.G, fg.B));
