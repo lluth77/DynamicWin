@@ -11,6 +11,8 @@ namespace DynamicIsland;
 public partial class IslandWindow
 {
     MediaInfo? media;
+    public MediaInfo? CurrentMedia => media;
+    public void RefreshMedia(MediaInfo info) => OnMedia(info);
     string lastTrack = "";
     System.Windows.Media.ImageSource? lastCover;
     bool musicDismissed, firstMedia = true, micShown;
@@ -102,13 +104,16 @@ public partial class IslandWindow
         previousPlaying = m.IsPlaying;
         if (changed || (playStateChanged && m.IsPlaying)) { lastTrack = track; musicDismissed = false; }
         if (S.AccentMode == "Custom") ApplyAccent(ParseAccent(S.CustomAccentHex));
-        else if (!m.IsPlaying) ApplyAccent(Colors.Gray);
         else if (m.Cover != null && !ReferenceEquals(m.Cover, lastCover))
         {
             lastCover = m.Cover;
             ApplyAccent(Palette.Dominant(m.Cover));
         }
-        else if (S.AccentMode != "Custom" && m.IsPlaying && m.Cover == null && changed) { lastCover = null; ApplyAccent(Palette.Default); }
+        else if (S.AccentMode != "Custom" && m.Cover == null && changed)
+        {
+            lastCover = null;
+            ApplyAccent(Palette.Default);
+        }
 
         if (musicDismissed) return;
 
