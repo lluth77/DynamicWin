@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -20,11 +20,19 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Set release version
+        shell: pwsh
+        run: |
+          $version = "1.1.${{ github.run_number }}"
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
+
       - name: Build DynamicIsland
         shell: pwsh
         run: |
           dotnet publish DynamicIsland.csproj `
             -c Release -r win-x64 --self-contained true `
+            -p:Version=$env:APP_VERSION `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
@@ -70,10 +78,21 @@ jobs:
 
           Compress-Archive -Path "$package\*" -DestinationPath "$env:GITHUB_WORKSPACE\DynamicIsland-Windows-x64.zip" -Force
 
-      - name: Upload one ZIP
+      - name: Upload workflow ZIP
         uses: actions/upload-artifact@v4
         with:
           name: DynamicIsland-Windows-x64
           path: DynamicIsland-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release for in-app updater
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: DynamicIsland ${{ env.APP_VERSION }}
+          body: |
+            Automatic release built from the main branch.
+            Download DynamicIsland-Windows-x64.zip, extract it, and run DynamicIsland.exe.
+          files: DynamicIsland-Windows-x64.zip
+          make_latest: true
