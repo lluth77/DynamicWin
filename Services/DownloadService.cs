@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -21,6 +22,9 @@ public sealed class DownloadService : IDisposable
 {
     readonly string[] folders = ResolveFolders();
     readonly Dictionary<string, (long bytes, DateTime time)> previous = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (long bytes, DateTime time)> browserPrevious = new(StringComparer.OrdinalIgnoreCase);
+    DateTime lastBrowserScan = DateTime.MinValue;
+    List<DownloadInfo> browserCache = new();
     readonly List<FileSystemWatcher> watchers = new();
     readonly object gate = new();
     Timer? timer;
@@ -100,6 +104,13 @@ public sealed class DownloadService : IDisposable
         try
         {
             var found = new List<DownloadInfo>();
+            if ((now - lastBrowserScan).TotalSeconds >= 2)
+            {
+                browserCache = ReadBrowserDownloads(now);
+                lastBrowserScan = now;
+            }
+            found.AddRange(browserCache);
+            var browserTargets = new HashSet<string>(browserCache.Select(x => NormalizePath(x.Path)), StringComparer.OrdinalIgnoreCase);
             foreach (var folder in folders)
             {
                 IEnumerable<string> paths;
@@ -126,6 +137,8 @@ public sealed class DownloadService : IDisposable
                         }
                         previous[path] = (bytes, now);
                         string display = name[..^suffix.Length];
+                        string targetPath = NormalizePath(Path.Combine(folder, display));
+                        if (browserTargets.Contains(targetPath)) continue;
                         var source = DetectSource(suffix, path);
                         found.Add(new DownloadInfo(source.name, display, source.path, bytes, false, path, rate, null));
                     }
@@ -162,6 +175,97 @@ public sealed class DownloadService : IDisposable
     }
 
     void Scan() => ScanSnapshot(true);
+
+    static string NormalizePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        try { return Path.GetFullPath(path); } catch { return path; }
+    }
+
+    List<DownloadInfo> ReadBrowserDownloads(DateTime now)
+    {
+        var profiles = new List<(string name, string process, string root)>
+        {
+            ("Microsoft Edge", "msedge", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "User Data")),
+            ("Google Chrome", "chrome", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "User Data")),
+            ("Яндекс Браузер", "browser", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Yandex", "YandexBrowser", "User Data")),
+            ("Brave", "brave", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BraveSoftware", "Brave-Browser", "User Data")),
+            ("Opera", "opera", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Opera Software", "Opera Stable"))
+        };
+        var result = new List<DownloadInfo>();
+        var liveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var browser in profiles)
+        {
+            if (!Directory.Exists(browser.root)) continue;
+            IEnumerable<string> historyFiles;
+            try
+            {
+                var files = Directory.GetDirectories(browser.root)
+                    .Where(x => Path.GetFileName(x).Equals("Default", StringComparison.OrdinalIgnoreCase)
+                        || Path.GetFileName(x).StartsWith("Profile ", StringComparison.OrdinalIgnoreCase))
+                    .Select(x => Path.Combine(x, "History")).ToList();
+                string direct = Path.Combine(browser.root, "History");
+                if (File.Exists(direct)) files.Add(direct);
+                historyFiles = files.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            catch { continue; }
+
+            foreach (var history in historyFiles)
+            {
+                try
+                {
+                    var cs = new SqliteConnectionStringBuilder
+                    {
+                        DataSource = history,
+                        Mode = SqliteOpenMode.ReadOnly,
+                        Cache = SqliteCacheMode.Shared,
+                        Pooling = false
+                    };
+                    using var connection = new SqliteConnection(cs.ToString());
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = "SELECT target_path, total_bytes, received_bytes FROM downloads WHERE state = 0 ORDER BY start_time DESC LIMIT 20";
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        string target = reader.IsDBNull(0) ? "" : reader.GetString(0);
+                        if (string.IsNullOrWhiteSpace(target)) continue;
+                        long total = reader.IsDBNull(1) ? -1 : reader.GetInt64(1);
+                        long bytes = reader.IsDBNull(2) ? 0 : Math.Max(0, reader.GetInt64(2));
+                        string key = NormalizePath(target);
+                        if (key.Length == 0) continue;
+                        string speedKey = browser.name + "|" + key;
+                        long rate = 0;
+                        if (browserPrevious.TryGetValue(speedKey, out var old))
+                        {
+                            double seconds = Math.Max(.2, (now - old.time).TotalSeconds);
+                            rate = Math.Max(0, (long)((bytes - old.bytes) / seconds));
+                        }
+                        browserPrevious[speedKey] = (bytes, now);
+                        liveKeys.Add(speedKey);
+                        result.Add(new DownloadInfo(browser.name, Path.GetFileName(target), GetProcessPath(browser.process),
+                            bytes, false, key, rate, total > 0 ? total : null));
+                    }
+                }
+                catch (Exception ex) { Log.Write("browser download history (" + browser.name + "): " + ex.Message); }
+            }
+        }
+        foreach (var key in browserPrevious.Keys.Where(k => !liveKeys.Contains(k)).ToArray())
+            browserPrevious.Remove(key);
+        return result.GroupBy(x => NormalizePath(x.Path), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(x => x.TotalBytes.HasValue).First()).ToList();
+    }
+
+    static string? GetProcessPath(string processName)
+    {
+        foreach (var p in Process.GetProcessesByName(processName))
+        {
+            try { return p.MainModule?.FileName; }
+            catch { }
+            finally { p.Dispose(); }
+        }
+        return null;
+    }
 
     static (string name, string? path) DetectSource(string suffix, string file)
     {
