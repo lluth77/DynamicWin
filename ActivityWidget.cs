@@ -65,7 +65,7 @@ public sealed class ActivityWindow : Window
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var liveDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(48, 209, 88)) };
         titleRow.Children.Add(liveDot);
-        titleRow.Children.Add(new TextBlock { Text = "DYNAMIC ISLAND", FontSize = 11, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, LetterSpacing = 0.7 });
+        titleRow.Children.Add(new TextBlock { Text = "DYNAMIC ISLAND", FontSize = 11, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
         titleStack.Children.Add(titleRow);
         summary.Text = "Состояние системы";
         summary.FontSize = 10.5; summary.Margin = new Thickness(0, 3, 0, 0);
