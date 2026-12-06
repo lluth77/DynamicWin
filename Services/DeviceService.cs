@@ -22,6 +22,8 @@ public sealed class DeviceService : IDisposable
             BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected)), "\uE702", false);
         Add(() => DeviceInformation.CreateWatcher(DeviceClass.PortableStorageDevice), "\uE88E", false);
         Add(() => DeviceInformation.CreateWatcher(DeviceClass.VideoCapture), "\uE714", false);
+        // USB HID-ресиверы, включая часть беспроводных устройств 2,4 ГГц.
+        Add(() => DeviceInformation.CreateWatcher(DeviceClass.HumanInterface), "\uE88E", true);
         Add(() => DeviceInformation.CreateWatcher(
             "System.Devices.InterfaceClassGuid:=\"{A5DCBF10-6530-11D2-901F-00C04FB951ED}\" AND System.Devices.InterfaceEnabled:=System.StructuredQueryType.Boolean#True"),
             "\uE88E", true);
