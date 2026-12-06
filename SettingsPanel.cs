@@ -184,7 +184,7 @@ public sealed class SettingsPanel
     {
         Section("Оформление");
         Segment("Цвет акцента", new[] { "По обложке", "Свой цвет" }, S.AccentMode == "Custom" ? 1 : 0, i => { S.AccentMode = i == 1 ? "Custom" : "Album"; });
-        var hexRow = new TextBox { Text = S.CustomAccentHex, Width = 100, Margin = new Thickness(12, 4, 0, 8), MaxLength = 7, Foreground = Brushes.White, Background = Hex("#252528"), BorderBrush = Hex("#45454A"), Padding = new Thickness(8, 5) };
+        var hexRow = new TextBox { Text = S.CustomAccentHex, Width = 100, Margin = new Thickness(12, 4, 0, 8), MaxLength = 7, Foreground = Brushes.White, Background = Hex("#252528"), BorderBrush = Hex("#45454A"), Padding = new Thickness(8, 5, 8, 5) };
         hexRow.ToolTip = "Цвет HEX, например #64D2FF";
         hexRow.LostFocus += (_, _) => { S.CustomAccentHex = hexRow.Text; Changed(); };
         root.Children.Add(hexRow);
