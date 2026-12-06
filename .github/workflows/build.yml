@@ -1,5 +1,9 @@
 name: Build DynamicIsland bundle
 
+concurrency:
+  group: dynamicwin-main-build
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
