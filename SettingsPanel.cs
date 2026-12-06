@@ -40,7 +40,6 @@ public sealed class SettingsPanel
     int stamp;
     List<AddonInfo>? catalog;
     bool catalogFailed;
-    ActivityWidget? activityWidget;
 
     public SettingsPanel(StackPanel root, StackPanel tabs, Action applied, Action relayout)
     {
@@ -138,8 +137,6 @@ public sealed class SettingsPanel
 
     void BuildPage(bool animate)
     {
-        activityWidget?.Dispose();
-        activityWidget = null;
         root.Children.Clear();
         card = null;
         groupId = 0;
@@ -179,8 +176,6 @@ public sealed class SettingsPanel
         Tile(grid, "\uE722", "Камера", S.EnableCamera, v => S.EnableCamera = v);
         Tile(grid, "\uE896", "Скачивания", S.EnableDownloads, v => S.EnableDownloads = v);
         root.Children.Add(grid);
-        activityWidget = new ActivityWidget();
-        root.Children.Add(activityWidget.View);
     }
 
     void PageLook()

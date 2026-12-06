@@ -1,155 +1,203 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace DynamicIsland;
 
-public sealed record DownloadInfo(string App, string FileName, string? AppPath, long Bytes, bool Completed = false);
+public sealed record DownloadInfo(
+    string App, string FileName, string? AppPath, long Bytes,
+    bool Completed = false, string? Path = null, long BytesPerSecond = 0,
+    long? TotalBytes = null);
 
 /// <summary>
-/// Detects common in-progress browser downloads in the user's Downloads folder.
-/// Browsers expose no universal Windows API for arbitrary download percentages,
-/// so the island reports an indeterminate "Загрузка" state rather than inventing a percent.
+/// Watches common user download destinations. Windows has no universal API that
+/// exposes every application's download queue or total size; unknown totals stay unknown.
 /// </summary>
 public sealed class DownloadService : IDisposable
 {
-    // Resolve the actual Windows Downloads known folder; it may be redirected to OneDrive or another drive.
-    readonly string folder = GetDownloadsFolder();
+    readonly string[] folders = ResolveFolders();
+    readonly Dictionary<string, (long bytes, DateTime time)> previous = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<FileSystemWatcher> watchers = new();
+    readonly object gate = new();
+    Timer? timer;
+    int busy;
+    string? lastPrimary;
     static readonly string[] PartialSuffixes =
-        { ".crdownload", ".part", ".download", ".partial", ".opdownload", ".aria2" };
-
-    static string GetDownloadsFolder()
     {
-        IntPtr path = IntPtr.Zero;
-        try
-        {
-            var id = new Guid("374DE290-123F-4565-9164-39C4925E467B");
-            if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out path) == 0)
-            {
-                string? value = Marshal.PtrToStringUni(path);
-                if (!string.IsNullOrWhiteSpace(value)) return value;
-            }
-        }
-        catch (Exception ex) { Log.Write("downloads known folder: " + ex.Message); }
-        finally { if (path != IntPtr.Zero) Marshal.FreeCoTaskMem(path); }
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-    }
+        ".crdownload", ".part", ".download", ".partial", ".opdownload",
+        ".aria2", ".filepart", ".!ut", ".tmp"
+    };
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    static extern int SHGetKnownFolderPath(ref Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppszPath);
-    Timer? timer;
-    string? activePath;
-    long lastBytes = -1;
-    int busy;
+    static extern int SHGetKnownFolderPath(ref Guid rfid, uint flags, IntPtr token, out IntPtr path);
+
+    static string KnownFolder(string id, Environment.SpecialFolder fallback)
+    {
+        IntPtr p = IntPtr.Zero;
+        try
+        {
+            var guid = new Guid(id);
+            if (SHGetKnownFolderPath(ref guid, 0, IntPtr.Zero, out p) == 0)
+                return Marshal.PtrToStringUni(p) ?? Environment.GetFolderPath(fallback);
+        }
+        catch { }
+        finally { if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p); }
+        return Environment.GetFolderPath(fallback);
+    }
+
+    static string[] ResolveFolders()
+    {
+        var list = new[]
+        {
+            KnownFolder("374DE290-123F-4565-9164-39C4925E467B", Environment.SpecialFolder.UserProfile),
+            KnownFolder("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", Environment.SpecialFolder.DesktopDirectory),
+            KnownFolder("FDD39AD0-238F-46AF-ADB4-6C85480369C7", Environment.SpecialFolder.MyDocuments),
+            Path.GetTempPath()
+        };
+        return list.Where(Directory.Exists).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
     public event Action<DownloadInfo?>? Changed;
+    public event Action<IReadOnlyList<DownloadInfo>>? SnapshotChanged;
+
+    public IReadOnlyList<DownloadInfo> GetActiveDownloads() => ScanSnapshot(false);
 
     public void Start()
     {
         if (timer != null) return;
-        Log.Write($"download monitor started: folder='{folder}', exists={Directory.Exists(folder)}");
-        // Сканируем сразу после запуска, затем проверяем папку раз в секунду.
-        // Короткие загрузки больше не теряются из-за задержки первого прохода.
+        foreach (var folder in folders)
+        {
+            try
+            {
+                var watcher = new FileSystemWatcher(folder)
+                {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
+                    EnableRaisingEvents = true
+                };
+                watcher.Created += (_, _) => Scan();
+                watcher.Changed += (_, _) => Scan();
+                watcher.Renamed += (_, _) => Scan();
+                watcher.Error += (_, e) => Log.Write("download watcher: " + e.GetException().Message);
+                watchers.Add(watcher);
+            }
+            catch (Exception ex) { Log.Write("download watcher init '" + folder + "': " + ex.Message); }
+        }
+        Log.Write("download monitor started: " + string.Join("; ", folders));
         Scan();
         timer = new Timer(_ => Scan(), null, 1000, 1000);
     }
 
-    void Scan()
+    IReadOnlyList<DownloadInfo> ScanSnapshot(bool publish)
     {
-        if (Interlocked.Exchange(ref busy, 1) != 0) return;
+        if (Interlocked.Exchange(ref busy, 1) != 0)
+            return Array.Empty<DownloadInfo>();
+        var now = DateTime.UtcNow;
         try
         {
-            if (!Directory.Exists(folder))
+            var found = new List<DownloadInfo>();
+            foreach (var folder in folders)
             {
-                Log.Write("download folder does not exist: " + folder);
-                Publish(null);
-                return;
-            }
-
-            var file = Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly)
-                .Where(IsPartial)
-                .Select(p => new FileInfo(p))
-                .Where(f => SafeExists(f))
-                .OrderByDescending(f => f.LastWriteTimeUtc)
-                .FirstOrDefault();
-
-            if (file == null)
-            {
-                if (activePath != null)
+                IEnumerable<string> paths;
+                try { paths = Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly).ToArray(); }
+                catch { continue; }
+                foreach (var path in paths)
                 {
-                    string previous = activePath;
-                    activePath = null; lastBytes = -1;
-                    string completedPath = previous;
-                    foreach (var suffix in PartialSuffixes)
-                        if (completedPath.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                        { completedPath = completedPath[..^suffix.Length]; break; }
-                    if (File.Exists(completedPath))
+                    string name = Path.GetFileName(path);
+                    string suffix = PartialSuffixes.FirstOrDefault(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase)) ?? "";
+                    if (suffix.Length == 0) continue;
+                    try
                     {
-                        var browser = FindBrowser();
-                        long completedBytes = 0;
-                        try { completedBytes = new FileInfo(completedPath).Length; } catch { }
-                        Publish(new DownloadInfo(browser.name, Path.GetFileName(completedPath), browser.path, completedBytes, true));
+                        var fi = new FileInfo(path);
+                        fi.Refresh();
+                        if (!fi.Exists) continue;
+                        // Generic .tmp is noisy; only treat it as a download while actively changing.
+                        if (suffix == ".tmp" && (now - fi.LastWriteTimeUtc).TotalSeconds > 12) continue;
+                        long bytes = fi.Length;
+                        long rate = 0;
+                        if (previous.TryGetValue(path, out var old))
+                        {
+                            double seconds = Math.Max(.2, (now - old.time).TotalSeconds);
+                            rate = Math.Max(0, (long)((bytes - old.bytes) / seconds));
+                        }
+                        previous[path] = (bytes, now);
+                        string display = name[..^suffix.Length];
+                        var source = DetectSource(suffix, path);
+                        found.Add(new DownloadInfo(source.name, display, source.path, bytes, false, path, rate, null));
                     }
-                    else Publish(null);
+                    catch { }
                 }
-                return;
             }
 
-            long bytes = file.Length;
-            if (file.FullName != activePath || bytes != lastBytes)
+            var live = new HashSet<string>(found.Select(x => x.Path!), StringComparer.OrdinalIgnoreCase);
+            foreach (var key in previous.Keys.Where(k => !live.Contains(k)).ToArray()) previous.Remove(key);
+            var ordered = found.OrderByDescending(x => x.BytesPerSecond > 0).ThenByDescending(x =>
             {
-                activePath = file.FullName;
-                lastBytes = bytes;
-                var browser = FindBrowser();
-                string displayName = Path.GetFileName(file.FullName);
-                foreach (var suffix in PartialSuffixes)
-                    if (displayName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                    { displayName = displayName[..^suffix.Length]; break; }
-                Log.Write($"download detected: '{file.FullName}', bytes={bytes}, browser={browser.name}");
-                Publish(new DownloadInfo(browser.name, displayName, browser.path, bytes));
+                try { return File.GetLastWriteTimeUtc(x.Path!); } catch { return DateTime.MinValue; }
+            }).Take(12).ToList();
+
+            if (publish)
+            {
+                SnapshotChanged?.Invoke(ordered);
+                var primary = ordered.FirstOrDefault();
+                string? signature = primary?.Path;
+                if (signature != lastPrimary || (primary != null && primary.BytesPerSecond >= 0))
+                {
+                    lastPrimary = signature;
+                    Changed?.Invoke(primary);
+                }
             }
+            return ordered;
         }
-        catch (Exception ex) { Log.Write("download scan: " + ex.Message); }
+        catch (Exception ex)
+        {
+            Log.Write("download scan: " + ex.Message);
+            return Array.Empty<DownloadInfo>();
+        }
         finally { Interlocked.Exchange(ref busy, 0); }
     }
 
-    static bool SafeExists(FileInfo f)
-    {
-        try { f.Refresh(); return f.Exists; } catch { return false; }
-    }
+    void Scan() => ScanSnapshot(true);
 
-    static bool IsPartial(string path)
+    static (string name, string? path) DetectSource(string suffix, string file)
     {
-        string n = Path.GetFileName(path);
-        return PartialSuffixes.Any(suffix => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
-    }
-
-    static (string name, string? path) FindBrowser()
-    {
-        foreach (var item in new[] {
-            ("msedge", "Microsoft Edge"), ("chrome", "Google Chrome"),
-            ("firefox", "Firefox"), ("browser", "Яндекс Браузер"),
-            ("opera", "Opera"), ("brave", "Brave")
-        })
+        string[] candidates = suffix switch
         {
-            foreach (var process in Process.GetProcessesByName(item.Item1))
+            ".crdownload" => new[] { ("msedge", "Microsoft Edge"), ("chrome", "Google Chrome"), ("brave", "Brave"), ("browser", "Яндекс Браузер") },
+            ".opdownload" => new[] { ("opera", "Opera") },
+            ".part" => new[] { ("firefox", "Firefox"), ("aria2c", "aria2") },
+            ".aria2" => new[] { ("aria2c", "aria2") },
+            ".filepart" or ".!ut" => new[] { ("IDMan", "Internet Download Manager"), ("qbittorrent", "qBittorrent") },
+            _ => Array.Empty<(string, string)>()
+        };
+        foreach (var c in candidates)
+        {
+            foreach (var p in Process.GetProcessesByName(c.Item1))
             {
-                try { return (item.Item2, process.MainModule?.FileName); }
-                catch { return (item.Item2, null); }
-                finally { process.Dispose(); }
+                try { return (c.Item2, p.MainModule?.FileName); }
+                catch { return (c.Item2, null); }
+                finally { p.Dispose(); }
             }
         }
-        return ("Браузер", null);
+        return suffix switch
+        {
+            ".crdownload" => ("Браузер Chromium", null),
+            ".opdownload" => ("Opera", null),
+            ".part" => ("Firefox или загрузчик", null),
+            ".aria2" => ("aria2", null),
+            ".filepart" or ".!ut" => ("Менеджер загрузок", null),
+            _ => ("Источник не определён", null)
+        };
     }
-
-    void Publish(DownloadInfo? info) => Changed?.Invoke(info);
 
     public void Dispose()
     {
-        timer?.Dispose();
-        timer = null;
+        timer?.Dispose(); timer = null;
+        foreach (var w in watchers) { try { w.Dispose(); } catch { } }
+        watchers.Clear();
     }
 }

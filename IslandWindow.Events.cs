@@ -39,6 +39,7 @@ public partial class IslandWindow
         App.Devices.Changed += (n, c, g) => d.InvokeAsync(() => OnDevice(n, c, g));
         App.Toasts.Received += t => d.InvokeAsync(() => OnToast(t));
         App.Downloads.Changed += info => d.InvokeAsync(() => OnDownload(info));
+        App.Downloads.SnapshotChanged += list => d.InvokeAsync(() => activityWindow?.SetDownloads(list));
 
         App.Audio.Start();
         App.Bright.Start();

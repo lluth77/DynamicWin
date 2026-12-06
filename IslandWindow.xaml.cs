@@ -30,6 +30,7 @@ public partial class IslandWindow : Window
     string idleText = "";
     double idleW;
     SettingsPanel? settingsPanel;
+    ActivityWindow? activityWindow;
     const double SettingsW = 580;
     FrameworkElement? curView;
     string lastShownKey = "";
@@ -86,6 +87,7 @@ public partial class IslandWindow : Window
         Island.Width = S.CompactWidth;
         Island.Height = S.CompactHeight;
         PositionDownloadBubble();
+        Island.SizeChanged += (_, _) => PositionActivityWindow();
 
         lifeTimer.Tick += (_, _) => LifeTick();
         collapseTimer.Tick += (_, _) =>
@@ -113,7 +115,7 @@ public partial class IslandWindow : Window
             topTimer.Start();
         };
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => { lastScreen = ""; EnsureWindow(winW, winH); });
-        Closed += (_, _) => { settingsPanel?.Flush(); lifeTimer.Stop(); topTimer.Stop(); StopWave(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); downloadSpinTimer.Stop(); };
+        Closed += (_, _) => { activityWindow?.Close(); activityWindow = null; settingsPanel?.Flush(); lifeTimer.Stop(); topTimer.Stop(); StopWave(); progressTimer.Stop(); micTimer.Stop(); snowTimer.Stop(); downloadSpinTimer.Stop(); };
     }
 
     // ───────────────────────── настройки / окно ─────────────────────────
@@ -179,6 +181,7 @@ public partial class IslandWindow : Window
         if (!settingsOpen) return;
         Log.Write("CloseSettings");
         settingsOpen = false;
+        activityWindow?.Hide();
         settingsPanel?.Flush();
         collapseTimer.Stop();
         Render();
@@ -215,6 +218,7 @@ public partial class IslandWindow : Window
         if (fs != fullscreenHidden) { Log.Write("fullscreen detection changed: " + fs + " (" + fsInfo + ")"); fullscreenHidden = fs; UpdateVisibility(); }
         // Раньше окно «поднималось» каждые 2 с — на прозрачном окне это давало заметные подёргивания.
         // Теперь поднимаем только если над островком реально оказалось другое окно из верхнего слоя.
+        if (settingsOpen) PositionActivityWindow();
         if (IsVisible && IsCoveredByTopmost())
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
@@ -295,9 +299,44 @@ public partial class IslandWindow : Window
     // левого/правого отступов пополам.
     void PositionDownloadBubble()
     {
-        DownloadBubble.Margin = new Thickness(0, S.OffsetY, 0, 0);
+        DownloadBubble.Margin = new Thickness(0, S.OffsetY + 12, 0, 0);
         double islandWidth = Island.ActualWidth > 0 ? Island.ActualWidth : Island.Width;
         DownloadBubbleOffset.X = Math.Max(0, islandWidth / 2 + 25);
+    }
+
+    void UpdateActivityWindow()
+    {
+        bool show = settingsOpen && IsVisible && !UserHidden && !fullscreenHidden;
+        if (!show)
+        {
+            activityWindow?.Hide();
+            return;
+        }
+        activityWindow ??= new ActivityWindow();
+        if (!activityWindow.IsVisible) activityWindow.Show();
+        PositionActivityWindow();
+    }
+
+    void PositionActivityWindow()
+    {
+        if (activityWindow == null || !activityWindow.IsVisible || hwnd == IntPtr.Zero) return;
+        try
+        {
+            double scale = Native.GetDpiForWindow(hwnd) / 96.0;
+            if (scale <= 0) scale = 1;
+            var point = Island.PointToScreen(new Point(0, 0));
+            var area = WF.Screen.FromHandle(hwnd).WorkingArea;
+            double left = point.X / scale - activityWindow.Width - 14;
+            double top = point.Y / scale;
+            double minLeft = area.Left / scale + 8;
+            double maxLeft = (area.Right / scale) - activityWindow.Width - 8;
+            if (left < minLeft) left = point.X / scale + Island.ActualWidth + 14;
+            left = Math.Clamp(left, minLeft, Math.Max(minLeft, maxLeft));
+            top = Math.Clamp(top, area.Top / scale + 8, Math.Max(area.Top / scale + 8, area.Bottom / scale - activityWindow.Height - 8));
+            activityWindow.Left = left;
+            activityWindow.Top = top;
+        }
+        catch (Exception ex) { Log.Write("activity window position: " + ex.Message); }
     }
 
     // ───────────────────────── карточки ─────────────────────────
@@ -460,6 +499,7 @@ public partial class IslandWindow : Window
         GlowLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(glow ? 1 : 0, Ms(500)));
         PrivacyIndicators.BeginAnimation(OpacityProperty, new DoubleAnimation((micShown || cameraShown) && (vk == VK.Idle || vk == VK.MusicC) ? 1 : 0, Ms(180)));
         PositionDownloadBubble();
+        UpdateActivityWindow();
 
         UpdateTimers();
     }
