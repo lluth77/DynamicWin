@@ -165,7 +165,7 @@ public sealed class DownloadService : IDisposable
 
     static (string name, string? path) DetectSource(string suffix, string file)
     {
-        string[] candidates = suffix switch
+        (string Process, string Name)[] candidates = suffix switch
         {
             ".crdownload" => new[] { ("msedge", "Microsoft Edge"), ("chrome", "Google Chrome"), ("brave", "Brave"), ("browser", "Яндекс Браузер") },
             ".opdownload" => new[] { ("opera", "Opera") },

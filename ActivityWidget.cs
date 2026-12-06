@@ -25,7 +25,7 @@ public sealed class ActivityWindow : Window
     bool dragging;
     Point dragPoint;
     readonly Stopwatch cpuClock = Stopwatch.StartNew();
-    TimeSpan previousCpu;
+    long previousCpu;
     readonly Dictionary<string, StackPanel> deviceLists = new();
 
     [StructLayout(LayoutKind.Sequential)]
