@@ -107,7 +107,12 @@ public partial class IslandWindow
     {
         e.Handled = true;
         var info = currentDownload;
-        if (info == null) return;
+        if (info == null)
+        {
+            int updateIndex = cards.FindIndex(x => x.Key == "update-progress");
+            if (updateIndex >= 0) { active = updateIndex; expanded = false; Render(); }
+            return;
+        }
         System.Windows.Media.ImageSource? img = null;
         if (!string.IsNullOrWhiteSpace(info.AppPath)) img = LoadIcon(info.AppPath);
         Post(new Card
@@ -123,7 +128,8 @@ public partial class IslandWindow
 
     public void ShowUpdateStatus(string title, string subtitle, string rightText = "", double progress = -1)
     {
-        if (title.StartsWith("Ошибка", StringComparison.OrdinalIgnoreCase))
+        bool failed = title.StartsWith("Ошибка", StringComparison.OrdinalIgnoreCase);
+        if (failed)
         {
             DownloadBubble.Visibility = Visibility.Collapsed;
             downloadSpinTimer.Stop();
@@ -136,22 +142,48 @@ public partial class IslandWindow
             {
                 downloadSpinTimer.Stop();
                 DownloadRingRotation.Angle = 0;
+                double ratio = Math.Clamp(progress, 0, 1);
+                const double circumferenceUnits = 46.5;
                 DownloadRing.StrokeDashArray = new DoubleCollection
                 {
-                    Math.Max(0.001, Math.Clamp(progress, 0, 1) * 44), 44
+                    Math.Max(0.001, circumferenceUnits * ratio),
+                    Math.Max(0.001, circumferenceUnits * (1 - ratio))
                 };
             }
             else
             {
-                DownloadRing.StrokeDashArray = new DoubleCollection { 1.2, 2.8 };
+                DownloadRing.StrokeDashArray = new DoubleCollection { 8, 38.5 };
                 if (!downloadSpinTimer.IsEnabled) downloadSpinTimer.Start();
             }
         }
 
-        Post(new Card { Key = "update-progress", Kind = CardKind.Notification,
+        var card = new Card { Key = "update-progress", Kind = CardKind.Notification,
             Title = title, Subtitle = subtitle, AppName = "DynamicWin",
             RightText = rightText, Glyph = "↓", GlyphIsText = true,
-            AvatarColor = Palette.Default, Seconds = 0 });
+            AvatarColor = Palette.Default, Seconds = 0 };
+
+        // Обновляем карточку напрямую. Повторный Render/Pulse на каждом чанке ZIP
+        // перезапускал анимации и вызывал дрожание всего островка.
+        int index = cards.FindIndex(x => x.Key == "update-progress");
+        if (index < 0)
+        {
+            cards.Insert(0, card);
+            active = 0;
+            expanded = false;
+            Render();
+        }
+        else
+        {
+            cards[index] = card;
+            if (index == active && ReferenceEquals(curView, VInfo))
+            {
+                InfoTitle.Text = title;
+                InfoBody.Text = subtitle;
+                InfoRight.Text = rightText;
+                InfoGlyph.Text = "↓";
+                InfoImg.Visibility = Visibility.Collapsed;
+            }
+        }
     }
 
     // ───────── музыка ─────────

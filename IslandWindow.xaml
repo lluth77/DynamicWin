@@ -178,15 +178,15 @@
         </Border>
         <!-- Отдельный индикатор загрузки справа от основной капсулы -->
         <Border x:Name="DownloadBubble" Width="34" Height="34" CornerRadius="17"
-                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="186,8,0,0"
+                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0"
                 Background="{DynamicResource IslandBg}" BorderBrush="{DynamicResource Rim}" BorderThickness="1"
                 Visibility="Collapsed" Cursor="Hand" ToolTip="Показать текущую загрузку"
                 MouseLeftButtonUp="DownloadBubble_Click" Panel.ZIndex="10">
             <Grid>
                 <Ellipse Stroke="{DynamicResource Track}" StrokeThickness="2"/>
                 <Ellipse x:Name="DownloadRing" Stroke="{DynamicResource Accent}" StrokeThickness="2"
-                         StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashArray="1.2 2.8">
-                    <Ellipse.RenderTransform><RotateTransform x:Name="DownloadRingRotation" CenterX="15" CenterY="15"/></Ellipse.RenderTransform>
+                         StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashArray="8 38.5">
+                    <Ellipse.RenderTransform><RotateTransform x:Name="DownloadRingRotation" CenterX="17" CenterY="17"/></Ellipse.RenderTransform>
                 </Ellipse>
                 <TextBlock x:Name="DownloadGlyph" Text="↓" FontSize="10" FontWeight="SemiBold"
                            HorizontalAlignment="Center" VerticalAlignment="Center"

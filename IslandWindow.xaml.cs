@@ -445,7 +445,7 @@ public partial class IslandWindow : Window
         bool glow = (vk == VK.MusicC || vk == VK.MusicF) && media?.IsPlaying == true;
         GlowLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(glow ? 1 : 0, Ms(500)));
         PrivacyIndicators.BeginAnimation(OpacityProperty, new DoubleAnimation((micShown || cameraShown) && (vk == VK.Idle || vk == VK.MusicC) ? 1 : 0, Ms(180)));
-        DownloadBubble.Margin = new Thickness(Math.Max(186, Island.Width + 16), S.OffsetY, 0, 0);
+        DownloadBubble.Margin = new Thickness(Math.Max(0, Island.Width / 2 + 27), S.OffsetY, 0, 0);
 
         UpdateTimers();
     }

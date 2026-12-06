@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Runtime.InteropServices;
 
 namespace DynamicIsland;
 
@@ -15,8 +16,30 @@ public sealed record DownloadInfo(string App, string FileName, string? AppPath, 
 /// </summary>
 public sealed class DownloadService : IDisposable
 {
-    readonly string folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    // Resolve the actual Windows Downloads known folder; it may be redirected to OneDrive or another drive.
+    readonly string folder = GetDownloadsFolder();
+    static readonly string[] PartialSuffixes =
+        { ".crdownload", ".part", ".download", ".partial", ".opdownload", ".aria2" };
+
+    static string GetDownloadsFolder()
+    {
+        IntPtr path = IntPtr.Zero;
+        try
+        {
+            var id = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+            if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out path) == 0)
+            {
+                string? value = Marshal.PtrToStringUni(path);
+                if (!string.IsNullOrWhiteSpace(value)) return value;
+            }
+        }
+        catch (Exception ex) { Log.Write("downloads known folder: " + ex.Message); }
+        finally { if (path != IntPtr.Zero) Marshal.FreeCoTaskMem(path); }
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHGetKnownFolderPath(ref Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppszPath);
     Timer? timer;
     string? activePath;
     long lastBytes = -1;
@@ -54,7 +77,7 @@ public sealed class DownloadService : IDisposable
                     string previous = activePath;
                     activePath = null; lastBytes = -1;
                     string completedPath = previous;
-                    foreach (var suffix in new[] { ".crdownload", ".part", ".download" })
+                    foreach (var suffix in PartialSuffixes)
                         if (completedPath.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                         { completedPath = completedPath[..^suffix.Length]; break; }
                     if (File.Exists(completedPath))
@@ -76,7 +99,7 @@ public sealed class DownloadService : IDisposable
                 lastBytes = bytes;
                 var browser = FindBrowser();
                 string displayName = Path.GetFileName(file.FullName);
-                foreach (var suffix in new[] { ".crdownload", ".part", ".download" })
+                foreach (var suffix in PartialSuffixes)
                     if (displayName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                     { displayName = displayName[..^suffix.Length]; break; }
                 Publish(new DownloadInfo(browser.name, displayName, browser.path, bytes));
@@ -94,9 +117,7 @@ public sealed class DownloadService : IDisposable
     static bool IsPartial(string path)
     {
         string n = Path.GetFileName(path);
-        return n.EndsWith(".crdownload", StringComparison.OrdinalIgnoreCase)
-            || n.EndsWith(".part", StringComparison.OrdinalIgnoreCase)
-            || n.EndsWith(".download", StringComparison.OrdinalIgnoreCase);
+        return PartialSuffixes.Any(suffix => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
     }
 
     static (string name, string? path) FindBrowser()
