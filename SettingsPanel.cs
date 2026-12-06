@@ -28,9 +28,6 @@ public sealed class SettingsPanel
         ("\uE712", "Ещё"),
     };
 
-    static readonly Brush Accent = Hex("#8E9BFF");
-    static readonly Brush TileOff = Hex("#3A3A3C");
-
     readonly StackPanel root;
     readonly StackPanel tabs;
     readonly Action applied;
@@ -352,7 +349,16 @@ public sealed class SettingsPanel
         var check = new Button { Style = Res("PillBtn"), Content = "Проверить обновления", Tag = Hex("#4C5BD4"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 0, 8) };
         check.Click += async (_, _) => { check.IsEnabled = false; check.Content = "Проверка…"; var result = await UpdateService.CheckAsync(true); check.Content = result.Available ? "Обновление v" + result.Version + " найдено" : result.Message; check.IsEnabled = true; };
         root.Children.Add(check);
-        Toggle("Показывать музыку в островке", "Можно снова включить здесь", S.ShowMusicInIsland, v => { S.ShowMusicInIsland = v; if (v) S.MusicHiddenUntil = DateTime.MinValue; else App.Island?.RemoveCard("music"); });
+        Toggle("Показывать музыку в островке", "Можно снова включить здесь", S.ShowMusicInIsland, v =>
+        {
+            S.ShowMusicInIsland = v;
+            if (v)
+            {
+                S.MusicHiddenUntil = DateTime.MinValue;
+                if (App.Island?.CurrentMedia is { } current) App.Island.RefreshMedia(current);
+            }
+            else App.Island?.RemoveCard("music");
+        });
         var grid = new UniformGrid { Columns = 3 };
         ActionTile(grid, "\uE7E7", "Проверить уведомление", () =>
         {
