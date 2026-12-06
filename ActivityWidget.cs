@@ -42,23 +42,31 @@ public sealed class ActivityWindow : Window
 
     public ActivityWindow()
     {
-        Width = 356; Height = 520; MinWidth = 330; MinHeight = 400;
+        Width = 340; Height = 500; MinWidth = 320; MinHeight = 380;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true; Background = Brushes.Transparent;
         ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
 
-        var shell = new Border { CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1), Padding = new Thickness(0), ClipToBounds = true };
+        var shell = new Border { CornerRadius = new CornerRadius(30), BorderThickness = new Thickness(1), Padding = new Thickness(7), ClipToBounds = true };
         shell.SetResourceReference(Border.BackgroundProperty, "IslandBg");
         shell.SetResourceReference(Border.BorderBrushProperty, "Rim");
         shell.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 5, Opacity = .38, Color = Colors.Black };
 
         var root = new DockPanel();
-        var header = new Grid { Margin = new Thickness(17, 15, 15, 11), Cursor = Cursors.SizeAll };
+        var headerShell = new Border { CornerRadius = new CornerRadius(24), Padding = new Thickness(13, 10, 10, 10), Margin = new Thickness(2, 2, 2, 10), Cursor = Cursors.SizeAll };
+        headerShell.SetResourceReference(Border.BackgroundProperty, "Tile");
+        headerShell.SetResourceReference(Border.BorderBrushProperty, "Hair");
+        headerShell.BorderThickness = new Thickness(1);
+        var header = new Grid { Cursor = Cursors.SizeAll };
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titleStack = new StackPanel();
-        titleStack.Children.Add(new TextBlock { Text = "АКТИВНОСТЬ", FontSize = 11, FontWeight = FontWeights.SemiBold });
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var liveDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(Color.FromRgb(48, 209, 88)) };
+        titleRow.Children.Add(liveDot);
+        titleRow.Children.Add(new TextBlock { Text = "DYNAMIC ISLAND", FontSize = 11, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, LetterSpacing = 0.7 });
+        titleStack.Children.Add(titleRow);
         summary.Text = "Состояние системы";
         summary.FontSize = 10.5; summary.Margin = new Thickness(0, 3, 0, 0);
         summary.SetResourceReference(TextBlock.ForegroundProperty, "FgDim");
@@ -71,9 +79,10 @@ public sealed class ActivityWindow : Window
         header.MouseLeftButtonDown += (_, e) => { if (e.ChangedButton == MouseButton.Left) { dragging = true; dragPoint = e.GetPosition(this); header.CaptureMouse(); } };
         header.MouseMove += (_, e) => { if (dragging) { Point p = e.GetPosition(this); Left += p.X - dragPoint.X; Top += p.Y - dragPoint.Y; } };
         header.MouseLeftButtonUp += (_, _) => { dragging = false; header.ReleaseMouseCapture(); };
-        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
+        headerShell.Child = header;
+        DockPanel.SetDock(headerShell, Dock.Top); root.Children.Add(headerShell);
 
-        var tabs = new Grid { Margin = new Thickness(14, 0, 14, 10), Height = 34 };
+        var tabs = new Grid { Margin = new Thickness(5, 0, 5, 10), Height = 36 };
         tabs.ColumnDefinitions.Add(new ColumnDefinition()); tabs.ColumnDefinitions.Add(new ColumnDefinition());
         systemTab = TabButton("Система", false);
         downloadsTab = TabButton("Загрузки", true);
@@ -82,7 +91,7 @@ public sealed class ActivityWindow : Window
         tabs.Children.Add(systemTab); Grid.SetColumn(downloadsTab, 1); tabs.Children.Add(downloadsTab);
         DockPanel.SetDock(tabs, Dock.Top); root.Children.Add(tabs);
 
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(14, 0, 10, 14) };
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(5, 0, 3, 7) };
         scroll.Content = content;
         root.Children.Add(scroll);
         shell.Child = root;
@@ -99,7 +108,7 @@ public sealed class ActivityWindow : Window
 
     Button TabButton(string label, bool selected)
     {
-        var b = new Button { Content = label, FontSize = 12, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(2), BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
+        var b = new Button { Content = label, FontSize = 12, FontWeight = FontWeights.SemiBold, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(2), BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
         b.SetResourceReference(Control.ForegroundProperty, "Fg");
         b.SetResourceReference(Control.BackgroundProperty, selected ? "TileOn" : "Tile");
         b.SetResourceReference(Control.BorderBrushProperty, "Rim");
@@ -115,7 +124,7 @@ public sealed class ActivityWindow : Window
 
     Border Card(UIElement child)
     {
-        var b = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 8), Child = child };
+        var b = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = new Thickness(13), Margin = new Thickness(0, 0, 0, 9), Child = child };
         b.SetResourceReference(Border.BackgroundProperty, "Tile");
         b.SetResourceReference(Border.BorderBrushProperty, "Hair");
         return b;
